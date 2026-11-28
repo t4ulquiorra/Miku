@@ -294,19 +294,16 @@ fun CrateFolderCard(
                 .background(tabBg)
                 .background(tabGradient)
                 .drawWithContent {
-                    // Inset 0 1px 0 rgba(255,255,255,.35), faded with depth darkening
-                    val da = darkenAlphaProvider()
+                    // Inset 0 1px 0 rgba(255,255,255,.35)
                     val rPx = tabRadius.toPx()
-                    val rimAlpha = 0.35f * (1f - da).coerceIn(0f, 1f)
-                    if (rimAlpha > 0.005f) {
-                        drawLine(
-                            color = Color.White.copy(alpha = rimAlpha),
-                            start = Offset(rPx * 0.5f, 0.5.dp.toPx()),
-                            end = Offset(size.width - rPx * 0.5f, 0.5.dp.toPx()),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.35f),
+                        start = Offset(rPx * 0.5f, 0.5.dp.toPx()),
+                        end = Offset(size.width - rPx * 0.5f, 0.5.dp.toPx()),
+                        strokeWidth = 1.dp.toPx(),
+                    )
                     drawContent()
+                    val da = darkenAlphaProvider()
                     if (da > 0.001f) {
                         drawRect(Color.Black.copy(alpha = da))
                     }
@@ -653,15 +650,9 @@ fun CrateFolderCard(
                             )
                         }
                         val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                        val seamColor = Color.White.copy(alpha = 0.40f)
                         onDrawBehind {
-                            val rimAlpha = 0.40f * (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
-                            if (rimAlpha > 0.005f) {
-                                drawPath(
-                                    path = seamPath,
-                                    color = Color.White.copy(alpha = rimAlpha),
-                                    style = stroke,
-                                )
-                            }
+                            drawPath(path = seamPath, color = seamColor, style = stroke)
                         }
                     },
             )
@@ -1007,6 +998,10 @@ private fun ThumbsCluster(
     val tileBrush = remember {
         Brush.linearGradient(colors = listOf(Color(0xFF2C2519), Color(0xFF1B1710)))
     }
+    val captionScrimBrush = remember {
+        Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))
+    }
+    val paperColor = CRATE_PAPERS[folderIndex % CRATE_PAPERS.size]
 
     val tn = minOf(3, folder.videosCount)
     val slots = when (tn) {
@@ -1088,12 +1083,20 @@ private fun ThumbsCluster(
                         drawPath(tri, Color(0xFFECE4D2).copy(alpha = 0.75f))
                     }
                 }
+                // Dark scrim behind caption (bottom 45% of tile, transparent -> 65% black)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.45f)
+                        .background(captionScrimBrush),
+                )
                 Text(
                     text = label,
                     fontFamily = JetBrainsMono,
                     fontSize = (thumbFontDp * 0.62f).toCardSp(),
                     letterSpacing = 0.05.em,
-                    color = Color(0xFFD9CBA6).copy(alpha = 0.85f),
+                    color = paperColor,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,

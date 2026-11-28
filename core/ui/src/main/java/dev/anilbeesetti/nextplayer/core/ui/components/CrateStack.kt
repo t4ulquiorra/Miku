@@ -447,7 +447,12 @@ fun CrateStack(
                                     y = -d * passY
                                     z = -d * g.stepZ * 1.9f
                                     rx = d * 30f
-                                    o = maxOf(0f, 1f + d * 1.05f)
+                                    o = if (d >= -0.35f) {
+                                        1f
+                                    } else {
+                                        val q = ((d + 1f) / 0.65f).coerceIn(0f, 1f)
+                                        q * q * (3f - 2f * q)
+                                    }
                                 }
                                 val scl = (g.perspectiveP / (g.perspectiveP - z)).coerceAtLeast(0.05f)
                                 val projX = (xoBase * ease) * scl
