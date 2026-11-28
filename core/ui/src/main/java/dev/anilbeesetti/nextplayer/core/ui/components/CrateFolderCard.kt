@@ -294,16 +294,19 @@ fun CrateFolderCard(
                 .background(tabBg)
                 .background(tabGradient)
                 .drawWithContent {
-                    // Inset 0 1px 0 rgba(255,255,255,.35)
-                    val rPx = tabRadius.toPx()
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.35f),
-                        start = Offset(rPx * 0.5f, 0.5.dp.toPx()),
-                        end = Offset(size.width - rPx * 0.5f, 0.5.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                    drawContent()
+                    // Inset 0 1px 0 rgba(255,255,255,.35), faded with depth darkening
                     val da = darkenAlphaProvider()
+                    val rPx = tabRadius.toPx()
+                    val rimAlpha = 0.35f * (1f - da).coerceIn(0f, 1f)
+                    if (rimAlpha > 0.005f) {
+                        drawLine(
+                            color = Color.White.copy(alpha = rimAlpha),
+                            start = Offset(rPx * 0.5f, 0.5.dp.toPx()),
+                            end = Offset(size.width - rPx * 0.5f, 0.5.dp.toPx()),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+                    drawContent()
                     if (da > 0.001f) {
                         drawRect(Color.Black.copy(alpha = da))
                     }
@@ -650,9 +653,15 @@ fun CrateFolderCard(
                             )
                         }
                         val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                        val seamColor = Color.White.copy(alpha = 0.40f)
                         onDrawBehind {
-                            drawPath(path = seamPath, color = seamColor, style = stroke)
+                            val rimAlpha = 0.40f * (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                            if (rimAlpha > 0.005f) {
+                                drawPath(
+                                    path = seamPath,
+                                    color = Color.White.copy(alpha = rimAlpha),
+                                    style = stroke,
+                                )
+                            }
                         }
                     },
             )

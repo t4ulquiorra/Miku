@@ -404,6 +404,12 @@ fun CrateStack(
                     },
             ) {
                 // Static back-to-front order (nearest folder always on top, zero zIndex recomposition)
+                val padXDp = 44f
+                val padTopDp = maxOf(56f, g.tabHeightDp + 24f)
+                val padBottomDp = 32f
+                val layerTotalHDp = ch + padTopDp + padBottomDp
+                val pivotYFrac = (padTopDp / layerTotalHDp).coerceIn(0f, 1f)
+
                 for (i in folders.lastIndex downTo 0) {
                     val folder = folders[i]
                     val xoBase = ORG_X[i % ORG_X.size] * kWidth
@@ -412,7 +418,10 @@ fun CrateStack(
 
                     Box(
                         modifier = Modifier
-                            .offset(x = (fx - dragLeftDp).dp, y = (fy - stackTopDp).dp)
+                            .offset(
+                                x = (fx - dragLeftDp - padXDp).dp,
+                                y = (fy - stackTopDp - padTopDp).dp,
+                            )
                             .zIndex(staticZ)
                             .graphicsLayer {
                                 val d = i - posProvider()
@@ -449,9 +458,13 @@ fun CrateStack(
                                 scaleY = scl
                                 rotationX = rx
                                 rotationZ = rzBase * ease
-                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                transformOrigin = TransformOrigin(0.5f, pivotYFrac)
                                 alpha = o
-                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                compositingStrategy = if (o < 0.999f) {
+                                    CompositingStrategy.Offscreen
+                                } else {
+                                    CompositingStrategy.Auto
+                                }
                                 cameraDistance = maxOf(8f, g.perspectiveP * 0.05f) * density
                             }
                             .drawWithContent {
@@ -459,7 +472,13 @@ fun CrateStack(
                                 if (d > -1.7f && d < g.behindCount + 1.4f) {
                                     drawContent()
                                 }
-                            },
+                            }
+                            .padding(
+                                start = padXDp.dp,
+                                top = padTopDp.dp,
+                                end = padXDp.dp,
+                                bottom = padBottomDp.dp,
+                            ),
                     ) {
                         CrateFolderCard(
                             folder = folder,
