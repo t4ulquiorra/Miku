@@ -115,7 +115,8 @@ class MediaPickerScreenTest {
                 actions.clear()
             }
             if (folderName == null) {
-                composeRule.runOnIdle { checkNotNull(value = rootFab).onClick() }
+                composeRule.runOnIdle { assertEquals(null, rootFab) }
+                composeRule.onNodeWithContentDescription(label = "Resume").performClick()
             } else {
                 composeRule.onNodeWithContentDescription(label = "Play").performClick()
             }
