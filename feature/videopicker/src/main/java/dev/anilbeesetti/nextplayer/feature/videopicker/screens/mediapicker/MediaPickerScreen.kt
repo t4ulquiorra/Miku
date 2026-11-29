@@ -199,6 +199,9 @@ internal fun MediaPickerScreenContent(
     var showRenameActionFor: Video? by rememberSaveable { mutableStateOf(value = null) }
     var showDeleteVideosConfirmation by rememberSaveable { mutableStateOf(value = false) }
     var savedCrateFolderPath by rememberSaveable { mutableStateOf<String?>(value = null) }
+    var userPickedCrate by rememberSaveable { mutableStateOf<Boolean?>(value = null) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val showCrateView = userPickedCrate ?: isLandscape
 
     val mediaHolder = (state.mediaDataState as? DataState.Success)?.value
     val onFabClick = {
@@ -224,21 +227,24 @@ internal fun MediaPickerScreenContent(
             state.folderName != null || !selectionManager.isInSelectionMode,
     )
 
-    if (state.folderName == null) {
-        BindTopLevelFab(
-            key = TopLevelFabKey.MEDIA,
-            icon = NextIcons.Play,
-            onClick = onFabClick,
-        )
-    }
-
     val selectedItemsSize = selectionManager.selectionItems.size
     val totalItemsSize =
         (state.mediaDataState as? DataState.Success)?.value?.run { folders.size + videos.size } ?: 0
 
     Scaffold(
         topBar = {
-            NextTopAppBar(
+            if (state.folderName == null && !selectionManager.isInSelectionMode) {
+                CrateHomeTopBar(
+                    folderCount = mediaHolder?.folders?.size,
+                    recentlyPlayedVideo = state.recentlyPlayedVideo,
+                    isCrateView = showCrateView,
+                    onResumeClick = onFabClick,
+                    onSearchClick = { onAction(MediaPickerAction.OnSearchClick) },
+                    onQuickSettingsClick = { showQuickSettingsDialog = true },
+                    onSelectCrateView = { userPickedCrate = it },
+                )
+            } else {
+                NextTopAppBar(
                 title = {
                     val titleText = (state.folderName ?: stringResource(R.string.app_name))
                         .takeIf { !selectionManager.isInSelectionMode } ?: ""
@@ -341,6 +347,7 @@ internal fun MediaPickerScreenContent(
                     }
                 },
             )
+            }
         },
         bottomBar = {
             SelectionActionsSheet(
@@ -456,16 +463,8 @@ internal fun MediaPickerScreenContent(
                         ) {
                             NoVideosFound(contentPadding = updatedScaffoldPadding)
                         } else {
-                            val configuration = LocalConfiguration.current
-                            val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            if (isLandscape && state.folderName == null && state.preferences.mediaViewMode == MediaViewMode.FOLDERS && mediaHolder.folders.isNotEmpty()) {
-                                val useNavRail = configuration.screenWidthDp >= 600 && isLandscape
-                                val hasResumeFab = hasMedia
-                                val bottomReserved = scaffoldPadding.calculateBottomPadding() + if (hasResumeFab) {
-                                    if (useNavRail) 80.dp else (navigationBottomPadding + 72.dp)
-                                } else {
-                                    navigationBottomPadding
-                                }
+                            if (showCrateView && state.folderName == null && state.preferences.mediaViewMode == MediaViewMode.FOLDERS && mediaHolder.folders.isNotEmpty()) {
+                                val bottomReserved = scaffoldPadding.calculateBottomPadding() + navigationBottomPadding
                                 val folders = mediaHolder.folders
                                 val initialIndex = remember(folders.isNotEmpty()) {
                                     savedCrateFolderPath?.let { path ->
