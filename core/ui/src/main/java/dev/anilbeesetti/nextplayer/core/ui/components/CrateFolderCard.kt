@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -125,6 +128,11 @@ private fun formatMinutesSeconds(millis: Long): String {
     val mins = totalSec / 60L
     val secs = totalSec % 60L
     return "$mins:${secs.toString().padStart(2, '0')}"
+}
+
+private fun Color.scaleRgb(factor: Float): Color {
+    val f = factor.coerceIn(0f, 1f)
+    return Color(red = red * f, green = green * f, blue = blue * f, alpha = alpha)
 }
 
 /**
@@ -291,22 +299,27 @@ fun CrateFolderCard(
                     }
                 }
                 .clip(tabShape)
-                .background(tabBg)
-                .background(tabGradient)
                 .drawWithContent {
-                    // Inset 0 1px 0 rgba(255,255,255,.35)
+                    val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                    // Tab fill & vertical gradient with RGB scaled by (1 - da)
+                    drawRect(tabBg.scaleRgb(f))
+                    drawRect(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.scaleRgb(f).copy(alpha = 0.07f),
+                                Color.Black.copy(alpha = 0.20f),
+                            ),
+                        ),
+                    )
+                    // Inset 0 1px 0 rgba(255,255,255,.35) scaled by (1 - da)
                     val rPx = tabRadius.toPx()
                     drawLine(
-                        color = Color.White.copy(alpha = 0.35f),
+                        color = Color.White.scaleRgb(f).copy(alpha = 0.35f),
                         start = Offset(rPx * 0.5f, 0.5.dp.toPx()),
                         end = Offset(size.width - rPx * 0.5f, 0.5.dp.toPx()),
                         strokeWidth = 1.dp.toPx(),
                     )
                     drawContent()
-                    val da = darkenAlphaProvider()
-                    if (da > 0.001f) {
-                        drawRect(Color.Black.copy(alpha = da))
-                    }
                 }
                 .then(
                     if (onTabClick != null) {
@@ -337,33 +350,39 @@ fun CrateFolderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
+                BasicText(
                     text = (index + 1).toString().padStart(2, '0'),
-                    fontFamily = JetBrainsMono,
-                    fontSize = (tabFontDp * 0.78f).toCardSp(),
-                    color = tabInk.copy(alpha = 0.70f),
+                    style = TextStyle(
+                        fontFamily = JetBrainsMono,
+                        fontSize = (tabFontDp * 0.78f).toCardSp(),
+                    ),
+                    color = { tabInk.copy(alpha = 0.70f).scaleRgb(1f - darkenAlphaProvider()) },
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-                Text(
+                BasicText(
                     text = folder.name,
-                    fontFamily = BricolageGrotesque,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = tabFontDp.toCardSp(),
-                    letterSpacing = (-0.1).sp,
-                    color = tabInk,
+                    style = TextStyle(
+                        fontFamily = BricolageGrotesque,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = tabFontDp.toCardSp(),
+                        letterSpacing = (-0.1).sp,
+                    ),
+                    color = { tabInk.scaleRgb(1f - darkenAlphaProvider()) },
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
+                BasicText(
                     text = folder.videosCount.toString(),
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (tabFontDp * 0.78f).toCardSp(),
-                    color = tabInk,
+                    style = TextStyle(
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (tabFontDp * 0.78f).toCardSp(),
+                    ),
+                    color = { tabInk.scaleRgb(1f - darkenAlphaProvider()) },
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.padding(top = 2.dp),
@@ -394,12 +413,44 @@ fun CrateFolderCard(
                     }
                 }
                 .clip(cardShape)
-                .background(paperColor)
-                .drawWithContent {
-                    drawContent()
-                    val da = darkenAlphaProvider()
-                    if (da > 0.001f) {
-                        drawRect(Color.Black.copy(alpha = da))
+                .drawWithCache {
+                    val strokeWidthPx = 2.dp.toPx()
+                    val strokeHalf = strokeWidthPx / 2f
+                    val rTL = cardRadiusTL.toPx()
+                    val rTR = cardRadiusTR.toPx()
+                    val left = strokeHalf
+                    val top = strokeHalf
+                    val right = size.width - strokeHalf
+
+                    val seamPath = Path().apply {
+                        moveTo(left, top + rTL)
+                        arcTo(
+                            rect = Rect(left, top, left + 2f * rTL, top + 2f * rTL),
+                            startAngleDegrees = 180f,
+                            sweepAngleDegrees = 90f,
+                            forceMoveTo = false,
+                        )
+                        lineTo(right - rTR, top)
+                        arcTo(
+                            rect = Rect(right - 2f * rTR, top, right, top + 2f * rTR),
+                            startAngleDegrees = 270f,
+                            sweepAngleDegrees = 90f,
+                            forceMoveTo = false,
+                        )
+                    }
+                    val seamStroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                    onDrawWithContent {
+                        val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                        // 1. Paper scaled by (1 - da)
+                        drawRect(paperColor.scaleRgb(f))
+                        // 2. Seam highlight scaled by (1 - da)
+                        drawPath(
+                            path = seamPath,
+                            color = Color.White.scaleRgb(f).copy(alpha = 0.40f),
+                            style = seamStroke,
+                        )
+                        // 3. Card content
+                        drawContent()
                     }
                 }
                 .then(
@@ -438,12 +489,14 @@ fun CrateFolderCard(
                         wide -> maxOf(8.5.dp, minOf(cqw(1.5f), cqh(3f)))
                         else -> cqw(3.05f).coerceIn(7.dp, 11.dp)
                     }
-                    Text(
+                    BasicText(
                         text = "FOLDER ${(index + 1).toString().padStart(2, '0')} / ${totalFolders.toString().padStart(2, '0')}",
-                        fontFamily = JetBrainsMono,
-                        fontSize = labelDp.toCardSp(),
-                        letterSpacing = 0.15.em,
-                        color = PrototypeInkPaper.copy(alpha = 0.62f),
+                        style = TextStyle(
+                            fontFamily = JetBrainsMono,
+                            fontSize = labelDp.toCardSp(),
+                            letterSpacing = 0.15.em,
+                        ),
+                        color = { PrototypeInkPaper.copy(alpha = 0.62f).scaleRgb(1f - darkenAlphaProvider()) },
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -463,14 +516,16 @@ fun CrateFolderCard(
                     wide -> minOf(cqw(2.4f), cqh(5f))
                     else -> minOf(cqw(2.4f), cqh(3f))
                 }
-                Text(
+                BasicText(
                     text = folder.name,
-                    fontFamily = BricolageGrotesque,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = titleDp.toCardSp(),
-                    lineHeight = (titleDp * 1.02f).toCardSp(),
-                    letterSpacing = (if (wide) -0.028f else -0.033f).em,
-                    color = PrototypeInkPaper,
+                    style = TextStyle(
+                        fontFamily = BricolageGrotesque,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = titleDp.toCardSp(),
+                        lineHeight = (titleDp * 1.02f).toCardSp(),
+                        letterSpacing = (if (wide) -0.028f else -0.033f).em,
+                    ),
+                    color = { PrototypeInkPaper.scaleRgb(1f - darkenAlphaProvider()) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -486,6 +541,10 @@ fun CrateFolderCard(
                         .drawWithContent {
                             if (detailVisibleProvider()) {
                                 drawContent()
+                                val da = darkenAlphaProvider()
+                                if (da > 0.001f) {
+                                    drawRect(Color.Black.copy(alpha = da))
+                                }
                             }
                         },
                 ) {
@@ -600,62 +659,34 @@ fun CrateFolderCard(
                         .align(Alignment.TopEnd)
                         .padding(end = stampRight, top = stampTop)
                         .graphicsLayer { rotationZ = -6f }
-                        .border(2.dp, PrototypeStamp, RoundedCornerShape(stampFontDp * 0.4f))
+                        .drawBehind {
+                            val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                            val rPx = (stampFontDp * 0.4f).toPx()
+                            drawRoundRect(
+                                color = PrototypeStamp.scaleRgb(f),
+                                cornerRadius = CornerRadius(rPx, rPx),
+                                style = Stroke(width = 2.dp.toPx()),
+                            )
+                        }
                         .padding(
                             horizontal = stampFontDp * 0.7f,
                             vertical = stampFontDp * 0.35f,
                         ),
                 ) {
-                    Text(
+                    BasicText(
                         text = "${folder.newVideosCount} NEW",
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = stampFontDp.toCardSp(),
-                        letterSpacing = 0.12.em,
-                        color = PrototypeStamp,
+                        style = TextStyle(
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = stampFontDp.toCardSp(),
+                            letterSpacing = 0.12.em,
+                        ),
+                        color = { PrototypeStamp.scaleRgb(1f - darkenAlphaProvider()) },
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
             }
-
-            // Seam: 2dp inner white highlight along top edge tracing TL & TR corner arcs (cached Path)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(3f)
-                    .drawWithCache {
-                        val strokeWidthPx = 2.dp.toPx()
-                        val strokeHalf = strokeWidthPx / 2f
-                        val rTL = cardRadiusTL.toPx()
-                        val rTR = cardRadiusTR.toPx()
-                        val left = strokeHalf
-                        val top = strokeHalf
-                        val right = size.width - strokeHalf
-
-                        val seamPath = Path().apply {
-                            moveTo(left, top + rTL)
-                            arcTo(
-                                rect = Rect(left, top, left + 2f * rTL, top + 2f * rTL),
-                                startAngleDegrees = 180f,
-                                sweepAngleDegrees = 90f,
-                                forceMoveTo = false,
-                            )
-                            lineTo(right - rTR, top)
-                            arcTo(
-                                rect = Rect(right - 2f * rTR, top, right, top + 2f * rTR),
-                                startAngleDegrees = 270f,
-                                sweepAngleDegrees = 90f,
-                                forceMoveTo = false,
-                            )
-                        }
-                        val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                        val seamColor = Color.White.copy(alpha = 0.40f)
-                        onDrawBehind {
-                            drawPath(path = seamPath, color = seamColor, style = stroke)
-                        }
-                    },
-            )
         }
     }
 }
