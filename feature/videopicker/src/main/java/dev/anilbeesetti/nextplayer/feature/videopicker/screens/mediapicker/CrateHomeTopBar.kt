@@ -65,11 +65,11 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeBg
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkMuted
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
-import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeKey
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeStamp
 
 private val TicketPaper = Color(0xFFD9CBA6)
 private val TicketDiscCream = Color(0xFFF3E7C8)
+private val KeyBg = Color(0xFF1B1812)
 private val KeyBorder = Color(0xFF2E2819)
 private val KeyShadow = Color(0xFF070605)
 private val SegBg = Color(0xFF0F0D0A)
@@ -398,7 +398,7 @@ private fun HeaderKeyButton(
                 .matchParentSize()
                 .offset(y = if (pressed) 2.dp else 0.dp)
                 .clip(shape)
-                .background(PrototypeKey)
+                .background(KeyBg)
                 .border(1.dp, KeyBorder, shape)
                 .clickable(
                     interactionSource = interactionSource,
