@@ -83,6 +83,7 @@ fun CrateHomeTopBar(
     folderCount: Int?,
     recentlyPlayedVideo: Video?,
     isCrateView: Boolean,
+    showViewSwitch: Boolean,
     onResumeClick: () -> Unit,
     onSearchClick: () -> Unit,
     onQuickSettingsClick: () -> Unit,
@@ -116,10 +117,10 @@ fun CrateHomeTopBar(
             horizontalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Left: "Miku" + 7dp accent dot + "LIBRARY · N FOLDERS"
+            // Left: "Miku" + 7dp accent dot + "LIBRARY · N FOLDERS" (takes remaining space)
             Column(
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             ) {
                 Row(
                     verticalAlignment = Alignment.Top,
@@ -158,9 +159,7 @@ fun CrateHomeTopBar(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Resume ticket (hidden if nothing has been played)
+            // Resume ticket (hidden if nothing has been played; keeps natural width up to 330dp)
             if (recentlyPlayedVideo != null) {
                 ResumeTicket(
                     video = recentlyPlayedVideo,
@@ -168,9 +167,7 @@ fun CrateHomeTopBar(
                     barWidth = barWidth,
                     onClick = onResumeClick,
                     modifier = if (barWidth >= 620.dp) {
-                        Modifier
-                            .weight(1f, fill = false)
-                            .widthIn(max = if (compact) 270.dp else 330.dp)
+                        Modifier.widthIn(max = if (compact) 270.dp else 330.dp)
                     } else {
                         Modifier
                     },
@@ -180,6 +177,7 @@ fun CrateHomeTopBar(
             // Search key
             HeaderKeyButton(
                 compact = compact,
+                contentDescription = "Search",
                 onClick = onSearchClick,
             ) { iconSize ->
                 SearchLineIcon(size = iconSize)
@@ -188,17 +186,20 @@ fun CrateHomeTopBar(
             // Quick-settings key
             HeaderKeyButton(
                 compact = compact,
+                contentDescription = "Quick settings",
                 onClick = onQuickSettingsClick,
             ) { iconSize ->
                 QuickSettingsLineIcon(size = iconSize)
             }
 
-            // Crate / List segmented switch
-            CrateListSegmentedSwitch(
-                isCrateView = isCrateView,
-                compact = compact,
-                onSelectCrateView = onSelectCrateView,
-            )
+            // Crate / List segmented switch (Folders mode only)
+            if (showViewSwitch) {
+                CrateListSegmentedSwitch(
+                    isCrateView = isCrateView,
+                    compact = compact,
+                    onSelectCrateView = onSelectCrateView,
+                )
+            }
         }
     }
 }
@@ -372,6 +373,7 @@ private fun ResumeTicket(
 @Composable
 private fun HeaderKeyButton(
     compact: Boolean,
+    contentDescription: String,
     onClick: () -> Unit,
     content: @Composable (iconSize: Dp) -> Unit,
 ) {
@@ -403,6 +405,7 @@ private fun HeaderKeyButton(
                 .clip(shape)
                 .background(KeyBg)
                 .border(1.dp, KeyBorder, shape)
+                .semantics { this.contentDescription = contentDescription }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -447,6 +450,7 @@ private fun CrateListSegmentedSwitch(
                 width = btnW,
                 height = btnH,
                 shape = btnShape,
+                contentDescription = "Crate view",
                 onClick = { onSelectCrateView(true) },
             ) { strokeColor ->
                 CrateLineIcon(size = iconSize, strokeColor = strokeColor)
@@ -456,6 +460,7 @@ private fun CrateListSegmentedSwitch(
                 width = btnW,
                 height = btnH,
                 shape = btnShape,
+                contentDescription = "List view",
                 onClick = { onSelectCrateView(false) },
             ) { strokeColor ->
                 ListLineIcon(size = iconSize, strokeColor = strokeColor)
@@ -470,6 +475,7 @@ private fun SegmentButton(
     width: Dp,
     height: Dp,
     shape: RoundedCornerShape,
+    contentDescription: String,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
 ) {
@@ -489,6 +495,7 @@ private fun SegmentButton(
             }
             .clip(shape)
             .background(if (selected) TicketPaper else Color.Transparent)
+            .semantics { this.contentDescription = contentDescription }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

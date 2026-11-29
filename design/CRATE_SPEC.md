@@ -66,7 +66,7 @@ Input: available width aw and height ah (screen minus rail/top bar/bottom bar/st
 - Crate/list switch: two-button segment (crate icon | list icon), selected = paper colour with ink icon. Switches between crate view and the existing list view.
 - Nav rail (the app's own rule: screenWidthDp >= 600 AND landscape): 106 wide (72 when height < 520; 58 when width < 720 and height < 520). "NP" mark at top, four tabs, settings key at the bottom. Tabs are vertical text with a small number above; the active tab is a paper-coloured index tab that protrudes 16dp (10 compact) over the content edge, radius 0 14 14 0, hard edge shadow. Inactive tabs dark with muted text. Tab height <= 112 and shrinks to fit.
 - Bottom bar (everything else): 71 high, same four items. The active item is a raised paper tab (radius 12 12 0 0, taller than the others).
-- Content panel: the area right of the rail and below the top bar, colour #0C0B09 with a soft radial lighten in the middle and very faint horizontal ruled lines (2% opacity, every 30dp), top-left radius 28.
+- Content panel: the area right of the rail and below the top bar, colour #0C0B09 with a soft radial lighten in the middle and very faint horizontal ruled lines (2% opacity, every 30dp), top-left radius 0.
 - No floating play button anywhere.
 - Switch rail ↔ bottom bar: keep the app's existing rule (width >= 600dp and landscape). The prototype now uses the same rule.
 

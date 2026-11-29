@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -230,7 +232,7 @@ fun CrateFolderCard(
     val tabW = if (wide) {
         minOf(248.dp, cardWidth * 0.30f)
     } else {
-        minOf(156.dp, maxOf(104.dp, cardWidth * 0.45f))
+        minOf(156.dp, cardWidth * 0.45f)
     }
     val tabFontDp = (if (wide) 14.5.dp else 12.5.dp) *
         minOf(1f, resolvedTabH / (if (wide) 46.dp else 31.dp))
@@ -1241,7 +1243,7 @@ private fun OpenFolderKey(
         heightClass == CardHeightClass.TINY -> 14.dp
         heightClass == CardHeightClass.SHORT -> minOf(cqw(5f), 22.dp)
         wide -> minOf(cqw(4.4f), cqh(9f))
-        else -> 12.dp
+        else -> minOf(cqw(3.5f), 12.dp)
     }
     val minWidth = when {
         heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY -> 0.dp
@@ -1286,6 +1288,7 @@ private fun OpenFolderKey(
                     val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
                     drawRect(accent.color.scaleRgb(f))
                 }
+                .semantics { contentDescription = "Open folder" }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,

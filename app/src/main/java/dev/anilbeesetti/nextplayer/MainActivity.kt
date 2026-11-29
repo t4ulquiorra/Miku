@@ -356,7 +356,7 @@ fun NavigationLayout(
         }
 
         AnimatedVisibility(
-            visible = navVisible && displayedFabState != null,
+            visible = navVisible && selectedFabState != null,
             enter = fadeIn() + scaleIn(),
             exit = fadeOut() + scaleOut(),
             modifier = Modifier

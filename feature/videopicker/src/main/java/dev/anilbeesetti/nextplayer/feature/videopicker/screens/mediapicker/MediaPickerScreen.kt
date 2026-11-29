@@ -238,6 +238,7 @@ internal fun MediaPickerScreenContent(
                     folderCount = mediaHolder?.folders?.size,
                     recentlyPlayedVideo = state.recentlyPlayedVideo,
                     isCrateView = showCrateView,
+                    showViewSwitch = state.preferences.mediaViewMode == MediaViewMode.FOLDERS,
                     onResumeClick = onFabClick,
                     onSearchClick = { onAction(MediaPickerAction.OnSearchClick) },
                     onQuickSettingsClick = { showQuickSettingsDialog = true },
@@ -424,12 +425,6 @@ internal fun MediaPickerScreenContent(
             Modifier
                 .fillMaxSize()
                 .padding(scaffoldPadding.copy(bottom = 0.dp))
-                .clip(
-                    shape = RoundedCornerShape(
-                        topStart = 24.dp,
-                        topEnd = 24.dp,
-                    ),
-                )
                 .background(MaterialTheme.colorScheme.background),
         ) {
             if (!permissionState.status.isGranted) {
@@ -561,7 +556,11 @@ internal fun MediaPickerScreenContent(
                             }
                         }
                     }
-                    if (isTv) {
+                    val isShowingCrate = state.folderName == null &&
+                        showCrateView &&
+                        state.preferences.mediaViewMode == MediaViewMode.FOLDERS &&
+                        state.mediaDataState.value?.folders?.isNotEmpty() == true
+                    if (isTv || isShowingCrate) {
                         successContent()
                     } else {
                         PullToRefreshBox(

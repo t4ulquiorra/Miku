@@ -155,7 +155,7 @@ enum class TopLevelDestination(
         MediaPickerRoute(),
         NextIcons.Home,
         R.string.home,
-        TopLevelFabKey.MEDIA,
+        fabKey = null,
         number = "01",
         railLabel = "HOME",
     ),
@@ -692,26 +692,6 @@ fun NextNavigationRail(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // "NP" monogram at top in accent color (MonoLabel style)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        top = if (isCompact) 16.dp else 24.dp,
-                        bottom = if (isCompact) 8.dp else 12.dp,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "NP",
-                    fontFamily = JetBrainsMono,
-                    fontSize = if (isCompact) 17.sp else 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.08.em,
-                    color = accent.color,
-                )
-            }
-
             // 4 Items with sliding accent marker bar on the rail's left edge
             BoxWithConstraints(
                 modifier = Modifier
