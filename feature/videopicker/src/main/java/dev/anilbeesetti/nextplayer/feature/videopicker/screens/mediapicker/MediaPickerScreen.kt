@@ -507,7 +507,7 @@ internal fun MediaPickerScreenContent(
                                     lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
                                     bottomReserved = bottomReserved,
                                     useUnknownPlaceholders = true,
-                                    openOnFrontCardTap = true,
+                                    openOnFrontCardTap = false,
                                     previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
                                     thumbnailContent = { uriString, widthPx, heightPx, thumbMod ->
                                         var settledUri by remember { mutableStateOf<String?>(null) }
