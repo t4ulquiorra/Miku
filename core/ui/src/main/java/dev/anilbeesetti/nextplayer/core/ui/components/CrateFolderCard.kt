@@ -46,11 +46,15 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint as ComposePaint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
@@ -541,10 +545,6 @@ fun CrateFolderCard(
                         .drawWithContent {
                             if (detailVisibleProvider()) {
                                 drawContent()
-                                val da = darkenAlphaProvider()
-                                if (da > 0.001f) {
-                                    drawRect(Color.Black.copy(alpha = da))
-                                }
                             }
                         },
                 ) {
@@ -582,19 +582,19 @@ fun CrateFolderCard(
                                         val split = (vListItems.size + 1) / 2
                                         Column(modifier = Modifier.weight(1f)) {
                                             vListItems.take(split).forEach { item ->
-                                                VideoListRow(item, vListFontDp.toCardSp())
+                                                VideoListRow(item, vListFontDp.toCardSp(), darkenAlphaProvider)
                                             }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             vListItems.drop(split).forEach { item ->
-                                                VideoListRow(item, vListFontDp.toCardSp())
+                                                VideoListRow(item, vListFontDp.toCardSp(), darkenAlphaProvider)
                                             }
                                         }
                                     }
                                 } else {
                                     Column(modifier = Modifier.fillMaxSize()) {
                                         vListItems.forEach { item ->
-                                            VideoListRow(item, vListFontDp.toCardSp())
+                                            VideoListRow(item, vListFontDp.toCardSp(), darkenAlphaProvider)
                                         }
                                     }
                                 }
@@ -613,6 +613,7 @@ fun CrateFolderCard(
                             useUnknownPlaceholders = useUnknownPlaceholders,
                             previewVideos = previewVideos,
                             thumbnailContent = thumbnailContent,
+                            darkenAlphaProvider = darkenAlphaProvider,
                             cqw = ::cqw,
                             cqh = ::cqh,
                             toCardSp = { this.toCardSp() },
@@ -695,6 +696,7 @@ fun CrateFolderCard(
 private fun VideoListRow(
     video: CrateCardVideoPreview,
     fontSize: TextUnit,
+    darkenAlphaProvider: () -> Float,
 ) {
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -702,8 +704,9 @@ private fun VideoListRow(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
+                val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
                 drawLine(
-                    color = PrototypeInkPaper.copy(alpha = 0.22f),
+                    color = PrototypeInkPaper.copy(alpha = 0.22f).scaleRgb(f),
                     start = Offset(0f, size.height),
                     end = Offset(size.width, size.height),
                     strokeWidth = 1.dp.toPx(),
@@ -712,22 +715,26 @@ private fun VideoListRow(
             }
             .padding(vertical = 4.dp),
     ) {
-        Text(
+        BasicText(
             text = "▸ ${video.title}",
-            fontFamily = JetBrainsMono,
-            fontSize = fontSize,
-            color = PrototypeInkPaper.copy(alpha = 0.78f),
+            style = TextStyle(
+                fontFamily = JetBrainsMono,
+                fontSize = fontSize,
+            ),
+            color = { PrototypeInkPaper.copy(alpha = 0.78f).scaleRgb(1f - darkenAlphaProvider()) },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 10.dp),
         )
-        Text(
+        BasicText(
             text = if (video.durationMillis >= 0L) formatMinutesSeconds(video.durationMillis) else "--:--",
-            fontFamily = JetBrainsMono,
-            fontSize = fontSize,
-            color = PrototypeInkPaper.copy(alpha = 0.78f),
+            style = TextStyle(
+                fontFamily = JetBrainsMono,
+                fontSize = fontSize,
+            ),
+            color = { PrototypeInkPaper.copy(alpha = 0.78f).scaleRgb(1f - darkenAlphaProvider()) },
             maxLines = 1,
             softWrap = false,
         )
@@ -745,6 +752,7 @@ private fun CardBottomBlock(
     useUnknownPlaceholders: Boolean,
     previewVideos: List<CrateCardVideoPreview>,
     thumbnailContent: (@Composable (uriString: String, widthPx: Int, heightPx: Int, modifier: Modifier) -> Unit)?,
+    darkenAlphaProvider: () -> Float,
     cqw: (Float) -> Dp,
     cqh: (Float) -> Dp,
     toCardSp: Dp.() -> TextUnit,
@@ -772,6 +780,7 @@ private fun CardBottomBlock(
                     folder = folder,
                     wide = wide,
                     heightClass = heightClass,
+                    darkenAlphaProvider = darkenAlphaProvider,
                     cqw = cqw,
                     cqh = cqh,
                     toCardSp = toCardSp,
@@ -781,6 +790,7 @@ private fun CardBottomBlock(
                 wide = wide,
                 heightClass = heightClass,
                 showHitAreas = showHitAreas,
+                darkenAlphaProvider = darkenAlphaProvider,
                 cqw = cqw,
                 cqh = cqh,
                 toCardSp = toCardSp,
@@ -802,6 +812,7 @@ private fun CardBottomBlock(
                         folder = folder,
                         wide = true,
                         heightClass = heightClass,
+                        darkenAlphaProvider = darkenAlphaProvider,
                         cqw = cqw,
                         cqh = cqh,
                         toCardSp = toCardSp,
@@ -815,6 +826,7 @@ private fun CardBottomBlock(
                         useUnknownPlaceholders = useUnknownPlaceholders,
                         previewVideos = previewVideos,
                         thumbnailContent = thumbnailContent,
+                        darkenAlphaProvider = darkenAlphaProvider,
                         cqw = cqw,
                         cqh = cqh,
                         toCardSp = toCardSp,
@@ -832,6 +844,7 @@ private fun CardBottomBlock(
                             folder = folder,
                             folderIndex = folderIndex,
                             wide = true,
+                            darkenAlphaProvider = darkenAlphaProvider,
                             cqw = cqw,
                             cqh = cqh,
                         )
@@ -841,6 +854,7 @@ private fun CardBottomBlock(
                     wide = true,
                     heightClass = heightClass,
                     showHitAreas = showHitAreas,
+                    darkenAlphaProvider = darkenAlphaProvider,
                     cqw = cqw,
                     cqh = cqh,
                     toCardSp = toCardSp,
@@ -864,6 +878,7 @@ private fun CardBottomBlock(
                         folder = folder,
                         wide = false,
                         heightClass = heightClass,
+                        darkenAlphaProvider = darkenAlphaProvider,
                         cqw = cqw,
                         cqh = cqh,
                         toCardSp = toCardSp,
@@ -878,6 +893,7 @@ private fun CardBottomBlock(
                             folder = folder,
                             folderIndex = folderIndex,
                             wide = false,
+                            darkenAlphaProvider = darkenAlphaProvider,
                             cqw = cqw,
                             cqh = cqh,
                         )
@@ -898,6 +914,7 @@ private fun CardBottomBlock(
                             useUnknownPlaceholders = useUnknownPlaceholders,
                             previewVideos = previewVideos,
                             thumbnailContent = thumbnailContent,
+                            darkenAlphaProvider = darkenAlphaProvider,
                             cqw = cqw,
                             cqh = cqh,
                             toCardSp = toCardSp,
@@ -912,6 +929,7 @@ private fun CardBottomBlock(
                         wide = false,
                         heightClass = heightClass,
                         showHitAreas = showHitAreas,
+                        darkenAlphaProvider = darkenAlphaProvider,
                         cqw = cqw,
                         cqh = cqh,
                         toCardSp = toCardSp,
@@ -928,6 +946,7 @@ private fun MetaBlock(
     folder: Folder,
     wide: Boolean,
     heightClass: CardHeightClass,
+    darkenAlphaProvider: () -> Float,
     cqw: (Float) -> Dp,
     cqh: (Float) -> Dp,
     toCardSp: Dp.() -> TextUnit,
@@ -947,24 +966,28 @@ private fun MetaBlock(
     val metaLine = "$countLabel · $durLabel"
 
     Column {
-        Text(
+        BasicText(
             text = metaLine,
-            fontFamily = JetBrainsMono,
-            fontSize = metaDp.toCardSp(),
-            lineHeight = (metaDp * 1.55f).toCardSp(),
-            letterSpacing = 0.1.em,
-            color = PrototypeInkPaper,
+            style = TextStyle(
+                fontFamily = JetBrainsMono,
+                fontSize = metaDp.toCardSp(),
+                lineHeight = (metaDp * 1.55f).toCardSp(),
+                letterSpacing = 0.1.em,
+            ),
+            color = { PrototypeInkPaper.scaleRgb(1f - darkenAlphaProvider()) },
             maxLines = if (singleLineMeta) 1 else 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (heightClass != CardHeightClass.TINY && folder.path.isNotEmpty()) {
-            Text(
+            BasicText(
                 text = folder.path,
-                fontFamily = JetBrainsMono,
-                fontSize = metaDp.toCardSp(),
-                lineHeight = (metaDp * 1.55f).toCardSp(),
-                letterSpacing = 0.02.em,
-                color = PrototypeInkPaper.copy(alpha = 0.55f),
+                style = TextStyle(
+                    fontFamily = JetBrainsMono,
+                    fontSize = metaDp.toCardSp(),
+                    lineHeight = (metaDp * 1.55f).toCardSp(),
+                    letterSpacing = 0.02.em,
+                ),
+                color = { PrototypeInkPaper.copy(alpha = 0.55f).scaleRgb(1f - darkenAlphaProvider()) },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -977,6 +1000,7 @@ private fun WaveformBars(
     folder: Folder,
     folderIndex: Int,
     wide: Boolean,
+    darkenAlphaProvider: () -> Float,
     cqw: (Float) -> Dp,
     cqh: (Float) -> Dp,
 ) {
@@ -994,13 +1018,16 @@ private fun WaveformBars(
     ) {
         for (k in 0 until bn) {
             val hFrac = 0.28f + 0.72f * prototypeSeed(folderIndex * 31 + k)
-            val isNew = k < newCount
+            val barColor = if (k < newCount) accent.color else Color(0xFF352C1A)
             Box(
                 modifier = Modifier
                     .width(barW)
                     .fillMaxHeight(hFrac)
                     .clip(RoundedCornerShape(1.dp))
-                    .background(if (isNew) accent.color else Color(0xFF352C1A)),
+                    .drawBehind {
+                        val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                        drawRect(barColor.scaleRgb(f))
+                    },
             )
         }
     }
@@ -1014,6 +1041,7 @@ private fun ThumbsCluster(
     useUnknownPlaceholders: Boolean,
     previewVideos: List<CrateCardVideoPreview>,
     thumbnailContent: (@Composable (uriString: String, widthPx: Int, heightPx: Int, modifier: Modifier) -> Unit)?,
+    darkenAlphaProvider: () -> Float,
     cqw: (Float) -> Dp,
     cqh: (Float) -> Dp,
     toCardSp: Dp.() -> TextUnit,
@@ -1033,6 +1061,8 @@ private fun ThumbsCluster(
         Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))
     }
     val paperColor = CRATE_PAPERS[folderIndex % CRATE_PAPERS.size]
+    val layerPaint = remember { ComposePaint() }
+    val colorMatrix = remember { ColorMatrix() }
 
     val tn = minOf(3, folder.videosCount)
     val slots = when (tn) {
@@ -1083,7 +1113,21 @@ private fun ThumbsCluster(
                     .zIndex((k + 1).toFloat())
                     .graphicsLayer { rotationZ = rot }
                     .clip(RoundedCornerShape(thumbFontDp * 0.4f))
-                    .background(tileBrush)
+                    .drawBehind {
+                        val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                        if (f >= 0.999f) {
+                            drawRect(tileBrush)
+                        } else {
+                            drawRect(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF2C2519).scaleRgb(f),
+                                        Color(0xFF1B1710).scaleRgb(f),
+                                    ),
+                                ),
+                            )
+                        }
+                    }
                     .border(
                         width = 1.dp,
                         color = Color.Black.copy(alpha = 0.30f),
@@ -1091,8 +1135,40 @@ private fun ThumbsCluster(
                     ),
             ) {
                 val uri = preview?.uriString
-                if (uri != null && thumbnailContent != null) {
-                    thumbnailContent(uri, tileWPx, tileHPx, Modifier.fillMaxSize())
+                // Thumbnail + bottom caption scrim: zero-cost on front card (da == 0),
+                // bounded ColorMatrix saveLayer on back cards (d <= 2.5)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            val da = darkenAlphaProvider()
+                            if (da <= 0.001f) {
+                                drawContent()
+                            } else {
+                                val f = (1f - da).coerceIn(0f, 1f)
+                                colorMatrix.setToScale(f, f, f, 1f)
+                                layerPaint.colorFilter = ColorFilter.colorMatrix(colorMatrix)
+                                drawIntoCanvas { canvas ->
+                                    canvas.saveLayer(
+                                        Rect(0f, 0f, size.width, size.height),
+                                        layerPaint,
+                                    )
+                                    drawContent()
+                                    canvas.restore()
+                                }
+                            }
+                        },
+                ) {
+                    if (uri != null && thumbnailContent != null) {
+                        thumbnailContent(uri, tileWPx, tileHPx, Modifier.fillMaxSize())
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.45f)
+                            .background(captionScrimBrush),
+                    )
                 }
                 // Play dot in center
                 Box(
@@ -1102,32 +1178,30 @@ private fun ThumbsCluster(
                         .offset(y = -tileW * 0.04f)
                         .size(tileW * 0.22f)
                         .clip(CircleShape)
-                        .background(Color(0xFFECE4D2).copy(alpha = 0.16f)),
+                        .drawBehind {
+                            val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                            drawRect(Color(0xFFECE4D2).copy(alpha = 0.16f).scaleRgb(f))
+                        },
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize(0.45f)) {
+                        val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
                         val tri = Path().apply {
                             moveTo(size.width * 0.25f, 0f)
                             lineTo(size.width, size.height * 0.5f)
                             lineTo(size.width * 0.25f, size.height)
                             close()
                         }
-                        drawPath(tri, Color(0xFFECE4D2).copy(alpha = 0.75f))
+                        drawPath(tri, Color(0xFFECE4D2).copy(alpha = 0.75f).scaleRgb(f))
                     }
                 }
-                // Dark scrim behind caption (bottom 45% of tile, transparent -> 65% black)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.45f)
-                        .background(captionScrimBrush),
-                )
-                Text(
+                BasicText(
                     text = label,
-                    fontFamily = JetBrainsMono,
-                    fontSize = (thumbFontDp * 0.62f).toCardSp(),
-                    letterSpacing = 0.05.em,
-                    color = paperColor,
+                    style = TextStyle(
+                        fontFamily = JetBrainsMono,
+                        fontSize = (thumbFontDp * 0.62f).toCardSp(),
+                        letterSpacing = 0.05.em,
+                    ),
+                    color = { paperColor.scaleRgb(1f - darkenAlphaProvider()) },
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -1149,6 +1223,7 @@ private fun OpenFolderKey(
     wide: Boolean,
     heightClass: CardHeightClass,
     showHitAreas: Boolean,
+    darkenAlphaProvider: () -> Float,
     cqw: (Float) -> Dp,
     cqh: (Float) -> Dp,
     toCardSp: Dp.() -> TextUnit,
@@ -1193,7 +1268,10 @@ private fun OpenFolderKey(
                 .matchParentSize()
                 .offset(y = shadowHeight)
                 .clip(keyShape)
-                .background(accent.shadow),
+                .drawBehind {
+                    val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                    drawRect(accent.shadow.scaleRgb(f))
+                },
         )
 
         // Full orange keycap with centered label
@@ -1204,7 +1282,10 @@ private fun OpenFolderKey(
                 .widthIn(min = minWidth)
                 .offset(y = pressOffsetY)
                 .clip(keyShape)
-                .background(accent.color)
+                .drawBehind {
+                    val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
+                    drawRect(accent.color.scaleRgb(f))
+                }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -1219,12 +1300,14 @@ private fun OpenFolderKey(
                 )
                 .padding(horizontal = keyPadH),
         ) {
-            Text(
+            BasicText(
                 text = "Open folder →",
-                fontFamily = BricolageGrotesque,
-                fontWeight = FontWeight.Bold,
-                fontSize = keyFontDp.toCardSp(),
-                color = Color(0xFF0D0C0A),
+                style = TextStyle(
+                    fontFamily = BricolageGrotesque,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = keyFontDp.toCardSp(),
+                ),
+                color = { Color(0xFF0D0C0A).scaleRgb(1f - darkenAlphaProvider()) },
                 maxLines = 1,
                 softWrap = false,
             )
