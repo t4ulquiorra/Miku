@@ -49,11 +49,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -78,6 +81,65 @@ private val SegBg = Color(0xFF0F0D0A)
 private val SegSelectedShadow = Color(0xFF8D7F58)
 private val SegInactiveStroke = Color(0xFF8F8671)
 
+enum class TopBarTicketMode {
+    NONE,
+    FULL,
+    COMPACT,
+    ROUND_ICON,
+}
+
+data class CrateTopBarLayoutDecision(
+    val showSubtitle: Boolean,
+    val ticketMode: TopBarTicketMode,
+)
+
+/**
+ * Pure width-fitting decision for [CrateHomeTopBar].
+ *
+ * 1. If title + subtitle + preferred ticket + keys fit, show everything.
+ * 2. Otherwise drop the subtitle first (never truncate it).
+ * 3. If title + preferred ticket + keys still don't fit, collapse ticket to [TopBarTicketMode.ROUND_ICON].
+ */
+fun resolveCrateTopBarLayout(
+    availableWidthPx: Int,
+    titleWidthPx: Int,
+    subtitleWidthPx: Int,
+    preferredTicketMode: TopBarTicketMode,
+    preferredTicketWidthPx: Int,
+    roundTicketWidthPx: Int,
+    keysWidthPx: Int,
+    gapPx: Int,
+): CrateTopBarLayoutDecision {
+    if (preferredTicketMode == TopBarTicketMode.NONE) {
+        val leftWithSub = maxOf(titleWidthPx, subtitleWidthPx)
+        val fitsSub = subtitleWidthPx > 0 && leftWithSub + gapPx + keysWidthPx <= availableWidthPx
+        return CrateTopBarLayoutDecision(
+            showSubtitle = fitsSub,
+            ticketMode = TopBarTicketMode.NONE,
+        )
+    }
+
+    val twoGaps = gapPx * 2
+    val leftWithSub = maxOf(titleWidthPx, subtitleWidthPx)
+    if (subtitleWidthPx > 0 && leftWithSub + preferredTicketWidthPx + keysWidthPx + twoGaps <= availableWidthPx) {
+        return CrateTopBarLayoutDecision(
+            showSubtitle = true,
+            ticketMode = preferredTicketMode,
+        )
+    }
+    if (titleWidthPx + preferredTicketWidthPx + keysWidthPx + twoGaps <= availableWidthPx) {
+        return CrateTopBarLayoutDecision(
+            showSubtitle = false,
+            ticketMode = preferredTicketMode,
+        )
+    }
+    val roundFitsSub = false // Once subtitle was dropped to keep ticket, keep it hidden on round fallback
+    return CrateTopBarLayoutDecision(
+        showSubtitle = roundFitsSub,
+        ticketMode = TopBarTicketMode.ROUND_ICON,
+    )
+}
+
 @Composable
 fun CrateHomeTopBar(
     folderCount: Int?,
@@ -93,6 +155,7 @@ fun CrateHomeTopBar(
     val compact = LocalConfiguration.current.screenHeightDp < 520
     val barHeight = if (compact) 50.dp else 71.dp
     val accent = LocalAppAccent.current
+    val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier = modifier
@@ -111,17 +174,21 @@ fun CrateHomeTopBar(
     ) {
         val barWidth = maxWidth
         val gap = if (compact) 8.dp else 12.dp
+        val gapPx = with(density) { gap.roundToPx() }
+        val preferredMode = when {
+            recentlyPlayedVideo == null -> TopBarTicketMode.NONE
+            barWidth >= 620.dp -> TopBarTicketMode.FULL
+            else -> TopBarTicketMode.COMPACT
+        }
+        val maxTicketWidthPx = with(density) { (if (compact) 270.dp else 330.dp).roundToPx() }
+        val hasSubtitle = !compact && folderCount != null
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            // Left: "Miku" + 7dp accent dot + "LIBRARY · N FOLDERS" (takes remaining space)
-            Column(
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f),
-            ) {
+        SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
+            val availW = constraints.maxWidth
+            val barH = constraints.maxHeight
+            val loose = Constraints(maxHeight = barH)
+
+            val titlePlaceable = subcompose("title") {
                 Row(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -145,7 +212,10 @@ fun CrateHomeTopBar(
                             .background(accent.color),
                     )
                 }
-                if (!compact && folderCount != null) {
+            }.single().measure(loose)
+
+            val subtitlePlaceable = if (hasSubtitle) {
+                subcompose("subtitle") {
                     Text(
                         text = "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}",
                         fontFamily = JetBrainsMono,
@@ -156,49 +226,161 @@ fun CrateHomeTopBar(
                         softWrap = false,
                         modifier = Modifier.padding(top = 3.dp),
                     )
-                }
+                }.single().measure(loose)
+            } else {
+                null
             }
 
-            // Resume ticket (hidden if nothing has been played; keeps natural width up to 330dp)
-            if (recentlyPlayedVideo != null) {
-                ResumeTicket(
-                    video = recentlyPlayedVideo,
-                    compact = compact,
-                    barWidth = barWidth,
-                    onClick = onResumeClick,
-                    modifier = if (barWidth >= 620.dp) {
-                        Modifier.widthIn(max = if (compact) 270.dp else 330.dp)
+            val keysPlaceable = subcompose("keys") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    HeaderKeyButton(
+                        compact = compact,
+                        contentDescription = "Search",
+                        onClick = onSearchClick,
+                    ) { iconSize ->
+                        SearchLineIcon(size = iconSize)
+                    }
+                    HeaderKeyButton(
+                        compact = compact,
+                        contentDescription = "Quick settings",
+                        onClick = onQuickSettingsClick,
+                    ) { iconSize ->
+                        QuickSettingsLineIcon(size = iconSize)
+                    }
+                    if (showViewSwitch) {
+                        CrateListSegmentedSwitch(
+                            isCrateView = isCrateView,
+                            compact = compact,
+                            onSelectCrateView = onSelectCrateView,
+                        )
+                    }
+                }
+            }.single().measure(loose)
+
+            val preferredTicketPlaceable = if (recentlyPlayedVideo != null && preferredMode != TopBarTicketMode.NONE) {
+                subcompose("ticket_pref") {
+                    ResumeTicket(
+                        video = recentlyPlayedVideo,
+                        compact = compact,
+                        showFullDetails = preferredMode == TopBarTicketMode.FULL,
+                        onClick = onResumeClick,
+                    )
+                }.single().measure(
+                    if (preferredMode == TopBarTicketMode.FULL) {
+                        Constraints(maxWidth = maxTicketWidthPx, maxHeight = barH)
                     } else {
-                        Modifier
+                        loose
                     },
                 )
+            } else {
+                null
             }
 
-            // Search key
-            HeaderKeyButton(
-                compact = compact,
-                contentDescription = "Search",
-                onClick = onSearchClick,
-            ) { iconSize ->
-                SearchLineIcon(size = iconSize)
+            val roundTicketPlaceable = if (recentlyPlayedVideo != null && preferredMode != TopBarTicketMode.NONE) {
+                subcompose("ticket_round") {
+                    ResumeRoundButton(
+                        compact = compact,
+                        onClick = onResumeClick,
+                    )
+                }.single().measure(loose)
+            } else {
+                null
             }
 
-            // Quick-settings key
-            HeaderKeyButton(
-                compact = compact,
-                contentDescription = "Quick settings",
-                onClick = onQuickSettingsClick,
-            ) { iconSize ->
-                QuickSettingsLineIcon(size = iconSize)
+            val decision = resolveCrateTopBarLayout(
+                availableWidthPx = availW,
+                titleWidthPx = titlePlaceable.width,
+                subtitleWidthPx = subtitlePlaceable?.width ?: 0,
+                preferredTicketMode = preferredMode,
+                preferredTicketWidthPx = preferredTicketPlaceable?.width ?: 0,
+                roundTicketWidthPx = roundTicketPlaceable?.width ?: 0,
+                keysWidthPx = keysPlaceable.width,
+                gapPx = gapPx,
+            )
+
+            val chosenTicket = when (decision.ticketMode) {
+                TopBarTicketMode.FULL, TopBarTicketMode.COMPACT -> preferredTicketPlaceable
+                TopBarTicketMode.ROUND_ICON -> roundTicketPlaceable
+                TopBarTicketMode.NONE -> null
             }
 
-            // Crate / List segmented switch (Folders mode only)
-            if (showViewSwitch) {
-                CrateListSegmentedSwitch(
-                    isCrateView = isCrateView,
-                    compact = compact,
-                    onSelectCrateView = onSelectCrateView,
-                )
+            layout(availW, barH) {
+                // Left block: title + optional subtitle
+                val leftBlockH = titlePlaceable.height +
+                    if (decision.showSubtitle && subtitlePlaceable != null) subtitlePlaceable.height else 0
+                val leftTop = ((barH - leftBlockH) / 2).coerceAtLeast(0)
+                titlePlaceable.placeRelative(0, leftTop)
+                if (decision.showSubtitle && subtitlePlaceable != null) {
+                    subtitlePlaceable.placeRelative(0, leftTop + titlePlaceable.height)
+                }
+
+                // Right group: keys flush at right edge, ticket immediately to their left
+                val keysX = (availW - keysPlaceable.width).coerceAtLeast(0)
+                val keysY = ((barH - keysPlaceable.height) / 2).coerceAtLeast(0)
+                keysPlaceable.placeRelative(keysX, keysY)
+
+                if (chosenTicket != null) {
+                    val ticketX = (keysX - gapPx - chosenTicket.width).coerceAtLeast(titlePlaceable.width + gapPx)
+                    val ticketY = ((barH - chosenTicket.height) / 2).coerceAtLeast(0)
+                    chosenTicket.placeRelative(ticketX, ticketY)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResumeRoundButton(
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    val size = if (compact) 34.dp else 42.dp
+    val discSize = size
+    val triSize = if (compact) 14.dp else 17.dp
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    Box(
+        modifier = Modifier
+            .padding(bottom = 3.dp)
+            .size(discSize),
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = 3.dp)
+                .clip(CircleShape)
+                .background(KeyShadow),
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = if (pressed) 2.dp else 0.dp)
+                .clip(CircleShape)
+                .background(PrototypeStamp)
+                .semantics { contentDescription = "Resume" }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                ),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .size(triSize),
+            ) {
+                val tri = Path().apply {
+                    moveTo(this@Canvas.size.width * 0.2f, this@Canvas.size.height * 0.12f)
+                    lineTo(this@Canvas.size.width * 0.9f, this@Canvas.size.height * 0.5f)
+                    lineTo(this@Canvas.size.width * 0.2f, this@Canvas.size.height * 0.88f)
+                    close()
+                }
+                drawPath(tri, TicketDiscCream)
             }
         }
     }
@@ -208,12 +390,10 @@ fun CrateHomeTopBar(
 private fun ResumeTicket(
     video: Video,
     compact: Boolean,
-    barWidth: Dp,
+    showFullDetails: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val showTime = barWidth >= 340.dp
-    val showFullDetails = barWidth >= 620.dp
     val ticketH = if (compact) 36.dp else 46.dp
     val discSize = if (compact) 24.dp else 30.dp
     val triSize = if (compact) 12.dp else 15.dp
@@ -285,12 +465,8 @@ private fun ResumeTicket(
                 onClick = onClick,
             )
             .padding(
-                start = if (showTime) 8.dp else 6.dp,
-                end = when {
-                    showFullDetails -> 14.dp
-                    showTime -> 10.dp
-                    else -> 6.dp
-                },
+                start = 8.dp,
+                end = if (showFullDetails) 14.dp else 10.dp,
             ),
     ) {
         // Stamp-coloured play disc
@@ -317,52 +493,50 @@ private fun ResumeTicket(
             }
         }
 
-        if (showTime) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = if (showFullDetails) {
-                    Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp)
-                } else {
-                    Modifier.padding(start = 2.dp)
-                },
-            ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = if (showFullDetails) {
+                Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp)
+            } else {
+                Modifier.padding(start = 2.dp)
+            },
+        ) {
+            Text(
+                text = resumeLabel,
+                fontFamily = JetBrainsMono,
+                fontSize = 8.5.sp,
+                letterSpacing = 0.18.em,
+                color = PrototypeInkPaper.copy(alpha = 0.60f),
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (showFullDetails) {
                 Text(
-                    text = resumeLabel,
-                    fontFamily = JetBrainsMono,
-                    fontSize = 8.5.sp,
-                    letterSpacing = 0.18.em,
-                    color = PrototypeInkPaper.copy(alpha = 0.60f),
+                    text = video.displayName,
+                    fontFamily = BricolageGrotesque,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (compact) 11.sp else 12.5.sp,
+                    color = PrototypeInkPaper,
                     maxLines = 1,
-                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (showFullDetails) {
-                    Text(
-                        text = video.displayName,
-                        fontFamily = BricolageGrotesque,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 11.sp else 12.5.sp,
-                        color = PrototypeInkPaper,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (progress != null) {
+                if (progress != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(PrototypeInkPaper.copy(alpha = 0.18f)),
+                    ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress)
                                 .clip(RoundedCornerShape(1.dp))
-                                .background(PrototypeInkPaper.copy(alpha = 0.18f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(progress)
-                                    .clip(RoundedCornerShape(1.dp))
-                                    .background(PrototypeStamp),
-                            )
-                        }
+                                .background(PrototypeStamp),
+                        )
                     }
                 }
             }
