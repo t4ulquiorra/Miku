@@ -58,7 +58,7 @@ class CrateHomeTopBarTest {
         val expected13x = mapOf(
             360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
             420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            480 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.COMPACT),
+            480 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
             540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.COMPACT),
             633 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
             740 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
