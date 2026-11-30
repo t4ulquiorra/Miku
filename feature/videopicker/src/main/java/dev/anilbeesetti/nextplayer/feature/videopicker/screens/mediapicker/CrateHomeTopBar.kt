@@ -260,13 +260,14 @@ fun CrateHomeTopBar(
                 }
             }.single().measure(loose)
 
-            val preferredTicketPlaceable = if (recentlyPlayedVideo != null && preferredMode != TopBarTicketMode.NONE) {
-                subcompose("ticket_pref") {
+            val preferredTicketWidthPx = if (recentlyPlayedVideo != null && preferredMode != TopBarTicketMode.NONE) {
+                subcompose("ticket_pref_measure") {
                     ResumeTicket(
                         video = recentlyPlayedVideo,
                         compact = compact,
                         showFullDetails = preferredMode == TopBarTicketMode.FULL,
                         onClick = onResumeClick,
+                        withSemantics = false,
                     )
                 }.single().measure(
                     if (preferredMode == TopBarTicketMode.FULL) {
@@ -274,36 +275,54 @@ fun CrateHomeTopBar(
                     } else {
                         loose
                     },
-                )
+                ).width
             } else {
-                null
+                0
             }
 
-            val roundTicketPlaceable = if (recentlyPlayedVideo != null && preferredMode != TopBarTicketMode.NONE) {
-                subcompose("ticket_round") {
-                    ResumeRoundButton(
-                        compact = compact,
-                        onClick = onResumeClick,
-                    )
-                }.single().measure(loose)
-            } else {
-                null
-            }
+            val roundTicketWidthPx = with(density) { (if (compact) 34.dp else 42.dp).roundToPx() }
 
             val decision = resolveCrateTopBarLayout(
                 availableWidthPx = availW,
                 titleWidthPx = titlePlaceable.width,
                 subtitleWidthPx = subtitlePlaceable?.width ?: 0,
                 preferredTicketMode = preferredMode,
-                preferredTicketWidthPx = preferredTicketPlaceable?.width ?: 0,
-                roundTicketWidthPx = roundTicketPlaceable?.width ?: 0,
+                preferredTicketWidthPx = preferredTicketWidthPx,
+                roundTicketWidthPx = roundTicketWidthPx,
                 keysWidthPx = keysPlaceable.width,
                 gapPx = gapPx,
             )
 
             val chosenTicket = when (decision.ticketMode) {
-                TopBarTicketMode.FULL, TopBarTicketMode.COMPACT -> preferredTicketPlaceable
-                TopBarTicketMode.ROUND_ICON -> roundTicketPlaceable
+                TopBarTicketMode.FULL, TopBarTicketMode.COMPACT -> if (recentlyPlayedVideo != null) {
+                    subcompose("ticket_final") {
+                        ResumeTicket(
+                            video = recentlyPlayedVideo,
+                            compact = compact,
+                            showFullDetails = decision.ticketMode == TopBarTicketMode.FULL,
+                            onClick = onResumeClick,
+                            withSemantics = true,
+                        )
+                    }.single().measure(
+                        if (decision.ticketMode == TopBarTicketMode.FULL) {
+                            Constraints(maxWidth = maxTicketWidthPx, maxHeight = barH)
+                        } else {
+                            loose
+                        },
+                    )
+                } else {
+                    null
+                }
+                TopBarTicketMode.ROUND_ICON -> if (recentlyPlayedVideo != null) {
+                    subcompose("ticket_final") {
+                        ResumeRoundButton(
+                            compact = compact,
+                            onClick = onResumeClick,
+                        )
+                    }.single().measure(loose)
+                } else {
+                    null
+                }
                 TopBarTicketMode.NONE -> null
             }
 
@@ -393,6 +412,7 @@ private fun ResumeTicket(
     showFullDetails: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    withSemantics: Boolean = true,
 ) {
     val ticketH = if (compact) 36.dp else 46.dp
     val discSize = if (compact) 24.dp else 30.dp
@@ -458,7 +478,13 @@ private fun ResumeTicket(
                     )
                 }
             }
-            .semantics { contentDescription = "Resume" }
+            .then(
+                if (withSemantics) {
+                    Modifier.semantics { contentDescription = "Resume" }
+                } else {
+                    Modifier
+                },
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
