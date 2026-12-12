@@ -96,21 +96,25 @@ data class CrateTopBarLayoutDecision(
 /**
  * Pure width-fitting decision for [CrateHomeTopBar].
  *
- * 1. If title + subtitle + preferred ticket + keys fit, show everything.
- * 2. Otherwise drop the subtitle first (never truncate it).
- * 3. If title + preferred ticket + keys still don't fit, collapse ticket to [TopBarTicketMode.ROUND_ICON].
+ * Priority:
+ * 1. Below 360dp bar width ([minBarWidthForTicketPx]), fall back to [TopBarTicketMode.ROUND_ICON].
+ * 2. At >= 360dp, keep [TopBarTicketMode.FULL] (with song title + ellipsis) and shrink smoothly.
+ * 3. Show subtitle only if the ticket can still keep at least [minTicketTitleWidthPx] (~120dp) of title width.
+ * 4. Monotonic as width grows: ROUND_ICON (no sub) -> FULL (no sub) -> FULL (with sub).
  */
 fun resolveCrateTopBarLayout(
     availableWidthPx: Int,
     titleWidthPx: Int,
     subtitleWidthPx: Int,
-    preferredTicketMode: TopBarTicketMode,
-    preferredTicketWidthPx: Int,
+    hasHistory: Boolean,
+    ticketChromeWidthPx: Int,
+    minTicketTitleWidthPx: Int,
     roundTicketWidthPx: Int,
     keysWidthPx: Int,
     gapPx: Int,
+    minBarWidthForTicketPx: Int,
 ): CrateTopBarLayoutDecision {
-    if (preferredTicketMode == TopBarTicketMode.NONE) {
+    if (!hasHistory) {
         val leftWithSub = maxOf(titleWidthPx, subtitleWidthPx)
         val fitsSub = subtitleWidthPx > 0 && leftWithSub + gapPx + keysWidthPx <= availableWidthPx
         return CrateTopBarLayoutDecision(
@@ -119,24 +123,22 @@ fun resolveCrateTopBarLayout(
         )
     }
 
-    val twoGaps = gapPx * 2
-    val leftWithSub = maxOf(titleWidthPx, subtitleWidthPx)
-    if (subtitleWidthPx > 0 && leftWithSub + preferredTicketWidthPx + keysWidthPx + twoGaps <= availableWidthPx) {
-        return CrateTopBarLayoutDecision(
-            showSubtitle = true,
-            ticketMode = preferredTicketMode,
-        )
-    }
-    if (titleWidthPx + preferredTicketWidthPx + keysWidthPx + twoGaps <= availableWidthPx) {
+    if (availableWidthPx < minBarWidthForTicketPx) {
         return CrateTopBarLayoutDecision(
             showSubtitle = false,
-            ticketMode = preferredTicketMode,
+            ticketMode = TopBarTicketMode.ROUND_ICON,
         )
     }
-    val roundFitsSub = false // Once subtitle was dropped to keep ticket, keep it hidden on round fallback
+
+    val twoGaps = gapPx * 2
+    val leftWithSub = maxOf(titleWidthPx, subtitleWidthPx)
+    val ticketWidthWithSub = availableWidthPx - leftWithSub - keysWidthPx - twoGaps
+    val showSub = subtitleWidthPx > 0 &&
+        ticketWidthWithSub - ticketChromeWidthPx >= minTicketTitleWidthPx
+
     return CrateTopBarLayoutDecision(
-        showSubtitle = roundFitsSub,
-        ticketMode = TopBarTicketMode.ROUND_ICON,
+        showSubtitle = showSub,
+        ticketMode = TopBarTicketMode.FULL,
     )
 }
 
@@ -172,15 +174,12 @@ fun CrateHomeTopBar(
                 end = if (compact) 14.dp else 18.dp,
             ),
     ) {
-        val barWidth = maxWidth
         val gap = if (compact) 8.dp else 12.dp
         val gapPx = with(density) { gap.roundToPx() }
-        val preferredMode = when {
-            recentlyPlayedVideo == null -> TopBarTicketMode.NONE
-            barWidth >= 620.dp -> TopBarTicketMode.FULL
-            else -> TopBarTicketMode.COMPACT
-        }
         val maxTicketWidthPx = with(density) { (if (compact) 270.dp else 330.dp).roundToPx() }
+        val ticketChromeWidthPx = with(density) { (if (compact) 66.dp else 76.dp).roundToPx() }
+        val minTicketTitleWidthPx = with(density) { 120.dp.roundToPx() }
+        val minBarWidthForTicketPx = with(density) { (360.dp - (18.dp + if (compact) 14.dp else 18.dp)).roundToPx() }
         val hasSubtitle = !compact && folderCount != null
 
         SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
@@ -260,38 +259,28 @@ fun CrateHomeTopBar(
                 }
             }.single().measure(loose)
 
-            val preferredTicketWidthPx = if (recentlyPlayedVideo != null && preferredMode != TopBarTicketMode.NONE) {
-                subcompose("ticket_pref_measure") {
-                    ResumeTicket(
-                        video = recentlyPlayedVideo,
-                        compact = compact,
-                        showFullDetails = preferredMode == TopBarTicketMode.FULL,
-                        onClick = onResumeClick,
-                        withSemantics = false,
-                    )
-                }.single().measure(
-                    if (preferredMode == TopBarTicketMode.FULL) {
-                        Constraints(maxWidth = maxTicketWidthPx, maxHeight = barH)
-                    } else {
-                        loose
-                    },
-                ).width
-            } else {
-                0
-            }
-
             val roundTicketWidthPx = with(density) { (if (compact) 34.dp else 42.dp).roundToPx() }
 
             val decision = resolveCrateTopBarLayout(
                 availableWidthPx = availW,
                 titleWidthPx = titlePlaceable.width,
                 subtitleWidthPx = subtitlePlaceable?.width ?: 0,
-                preferredTicketMode = preferredMode,
-                preferredTicketWidthPx = preferredTicketWidthPx,
+                hasHistory = recentlyPlayedVideo != null,
+                ticketChromeWidthPx = ticketChromeWidthPx,
+                minTicketTitleWidthPx = minTicketTitleWidthPx,
                 roundTicketWidthPx = roundTicketWidthPx,
                 keysWidthPx = keysPlaceable.width,
                 gapPx = gapPx,
+                minBarWidthForTicketPx = minBarWidthForTicketPx,
             )
+
+            val leftBlockW = if (decision.showSubtitle && subtitlePlaceable != null) {
+                maxOf(titlePlaceable.width, subtitlePlaceable.width)
+            } else {
+                titlePlaceable.width
+            }
+            val ticketAvailWidthPx = (availW - leftBlockW - keysPlaceable.width - gapPx * 2)
+                .coerceIn(0, maxTicketWidthPx)
 
             val chosenTicket = when (decision.ticketMode) {
                 TopBarTicketMode.FULL, TopBarTicketMode.COMPACT -> if (recentlyPlayedVideo != null) {
@@ -305,7 +294,7 @@ fun CrateHomeTopBar(
                         )
                     }.single().measure(
                         if (decision.ticketMode == TopBarTicketMode.FULL) {
-                            Constraints(maxWidth = maxTicketWidthPx, maxHeight = barH)
+                            Constraints(maxWidth = ticketAvailWidthPx, maxHeight = barH)
                         } else {
                             loose
                         },
@@ -466,8 +455,8 @@ private fun ResumeTicket(
                 drawPath(buildTicketPath(3.dp.toPx()), KeyShadow)
                 // Ticket paper
                 drawPath(buildTicketPath(0f), TicketPaper)
-                // Dashed tear line after the disc (full width mode only)
-                if (showFullDetails) {
+                // Dashed tear line after the disc (full width mode when wide enough)
+                if (showFullDetails && w >= 140.dp.toPx()) {
                     val tearX = 46.dp.toPx()
                     drawLine(
                         color = PrototypeInkPaper.copy(alpha = 0.35f),
@@ -523,7 +512,7 @@ private fun ResumeTicket(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = if (showFullDetails) {
                 Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .padding(start = 8.dp)
             } else {
                 Modifier.padding(start = 2.dp)

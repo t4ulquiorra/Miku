@@ -2,6 +2,7 @@ package dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker
 
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CrateHomeTopBarTest {
@@ -16,39 +17,40 @@ class CrateHomeTopBarTest {
         val subtitleW = (165f * fontScale).roundToInt()
         val keysW = 186 // Search(42) + QuickSettings(42) + Switch(78) + 2*12 gap
         val gap = 12
-        val prefMode = when {
-            !hasHistory -> TopBarTicketMode.NONE
-            barWidthDp >= 620 -> TopBarTicketMode.FULL
-            else -> TopBarTicketMode.COMPACT
-        }
-        val prefW = when (prefMode) {
-            TopBarTicketMode.FULL -> 330
-            TopBarTicketMode.COMPACT -> (44f + 88f * fontScale).roundToInt()
-            else -> 0
-        }
         return resolveCrateTopBarLayout(
             availableWidthPx = avail,
             titleWidthPx = titleW,
             subtitleWidthPx = subtitleW,
-            preferredTicketMode = prefMode,
-            preferredTicketWidthPx = prefW,
+            hasHistory = hasHistory,
+            ticketChromeWidthPx = 76,
+            minTicketTitleWidthPx = 120,
             roundTicketWidthPx = 42,
             keysWidthPx = keysW,
             gapPx = gap,
+            minBarWidthForTicketPx = 324, // 360dp - 36dp horizontal padding
         )
     }
 
+    private fun layoutRank(decision: CrateTopBarLayoutDecision): Int {
+        val modeRank = when (decision.ticketMode) {
+            TopBarTicketMode.NONE -> 0
+            TopBarTicketMode.ROUND_ICON -> 1
+            TopBarTicketMode.COMPACT -> 2
+            TopBarTicketMode.FULL -> 3
+        }
+        return modeRank * 2 + if (decision.showSubtitle) 1 else 0
+    }
+
     @Test
-    fun layoutFallbacksHoldAcrossBarWidthsAndFontScales() {
+    fun layoutPrioritizesSongTitleAndNeverGoesBackwards() {
         val expected1x = mapOf(
-            360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            480 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.COMPACT),
-            540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.COMPACT),
-            633 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            740 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            320 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
+            360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            633 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
+            740 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
             846 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
-            1000 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
             1280 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
         )
         for ((w, exp) in expected1x) {
@@ -56,14 +58,13 @@ class CrateHomeTopBarTest {
         }
 
         val expected13x = mapOf(
-            360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            480 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.COMPACT),
-            633 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
-            740 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            320 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.ROUND_ICON),
+            360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            633 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL),
+            740 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
             846 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
-            1000 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
             1280 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL),
         )
         for ((w, exp) in expected13x) {
@@ -73,16 +74,28 @@ class CrateHomeTopBarTest {
         val expectedNoHistory = mapOf(
             360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.NONE),
             420 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
-            480 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
             540 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
             633 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
             740 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
             846 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
-            1000 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
             1280 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE),
         )
         for ((w, exp) in expectedNoHistory) {
             assertEquals("no-history @ ${w}dp", exp, decideForBar(w, fontScale = 1.0f, hasHistory = false))
+        }
+
+        // Monotonicity: layout must never go backwards as width grows
+        for (fontScale in listOf(1.0f, 1.3f)) {
+            var prevRank = -1
+            for (w in 280..1280) {
+                val decision = decideForBar(w, fontScale = fontScale, hasHistory = true)
+                val rank = layoutRank(decision)
+                assertTrue(
+                    "Layout went backwards at ${w}dp (fontScale=$fontScale): prev=$prevRank, now=$rank ($decision)",
+                    rank >= prevRank,
+                )
+                prevRank = rank
+            }
         }
     }
 }
