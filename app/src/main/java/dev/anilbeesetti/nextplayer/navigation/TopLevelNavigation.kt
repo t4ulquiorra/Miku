@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -120,6 +121,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -127,6 +129,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -155,6 +159,8 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeBorderStrong
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkDim
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkMuted
+import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavHeightDp
+import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavInsetDp
 import dev.anilbeesetti.nextplayer.core.ui.components.crateScaleFactor
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypePaper0
@@ -1045,15 +1051,26 @@ private fun RailGearIcon(
 private object RailPaperCache {
     private var grainTile: Bitmap? = null
 
-    fun renderActiveTab(widthPx: Int, heightPx: Int, radiusPx: Float, density: Float): ImageBitmap {
+    fun renderActiveTab(
+        widthPx: Int,
+        heightPx: Int,
+        radiusPx: Float,
+        density: Float,
+        topCornersOnly: Boolean = false,
+    ): ImageBitmap {
         val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val c = AndroidCanvas(out)
         val w = widthPx.toFloat()
         val h = heightPx.toFloat()
+        val radii = if (topCornersOnly) {
+            floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
+        } else {
+            floatArrayOf(0f, 0f, radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f)
+        }
         val clipPath = android.graphics.Path().apply {
             addRoundRect(
                 android.graphics.RectF(0f, 0f, w, h),
-                floatArrayOf(0f, 0f, radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f),
+                radii,
                 android.graphics.Path.Direction.CW,
             )
         }
@@ -1149,96 +1166,175 @@ private object RailPaperCache {
 }
 
 /**
- * Responsive bottom navigation rail shown on compact / portrait screens.
+ * Standing paper folder tabs bottom navigation bar (views3.html #bnav).
  *
- * Full-width bar (~64dp tall + navigation bar inset), 1dp top border, 4 equal slots with
- * mono index (01-04, 9.5sp) above the horizontal label (HOME, LISTS, NET, MORE, 11sp bold, 0.12em),
- * active bright ink / inactive muted ink, and a 3dp-tall accent marker sliding along the top edge
- * with [RailMarkerSpring].
+ * Transparent container floating [bottomNavInsetDp] above the bottom edge (with navigation bar insets),
+ * height [bottomNavHeightDp] (round(76 * sc)), 10 * sc horizontal padding, 6 * sc gap,
+ * inactive 50 * sc dark tabs (#2B2518) and active 64 * sc paper tab (#D3C59E + grain/light)
+ * rising 14 * sc above the others.
  */
 @Composable
 fun NextBottomRail(
     state: TopLevelNavState,
     modifier: Modifier = Modifier,
 ) {
+    val config = LocalConfiguration.current
+    val sc = crateScaleFactor(config.screenWidthDp, config.screenHeightDp)
+    val navH = bottomNavHeightDp(config.screenWidthDp, config.screenHeightDp)
+    val inset = bottomNavInsetDp(config.screenHeightDp)
     val destinations = state.destinations
     val selectedIndex = state.selectedIndex.coerceIn(0, destinations.lastIndex)
-    val accent = LocalAppAccent.current
     val performSoftHaptic = rememberSoftHaptic()
+    val density = LocalDensity.current
+
+    val hPad = (10f * sc).dp
+    val tabGap = (6f * sc).dp
+    val inactiveH = (50f * sc).dp
+    val activeH = (64f * sc).dp
+    val cornerR = (12f * sc).dp
+    val iconSize = (19f * sc).dp
+    val iconStroke = (1.7f * sc).dp
+    val iconGap = (5f * sc).dp
+    val labelSize = (10.5f * sc).sp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .padding(bottom = inset, start = hPad, end = hPad)
+            .height(navH),
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp),
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(tabGap),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            val totalWidth = maxWidth
-            val itemCount = destinations.size
-            val itemWidth = if (itemCount > 0) totalWidth / itemCount else 0.dp
-            val targetMarkerX = itemWidth * selectedIndex
+            destinations.forEachIndexed { index, destination ->
+                val isSelected = index == selectedIndex
+                val tabH = (if (isSelected) activeH else inactiveH).coerceAtLeast(48.dp)
+                val tabShape = RoundedCornerShape(topStart = cornerR, topEnd = cornerR)
+                val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val tabContentDesc = stringResource(destination.labelRes)
+                val fg = if (isSelected) PrototypeInkPaper else RailInactiveInk
 
-            val animatedMarkerX by animateDpAsState(
-                targetValue = targetMarkerX,
-                animationSpec = RailMarkerSpring,
-                label = "bottom_rail_marker_spring",
-            )
-
-            // 3dp-tall accent marker on the top edge of the bar
-            Box(
-                modifier = Modifier
-                    .offset(x = animatedMarkerX)
-                    .width(itemWidth)
-                    .height(3.dp)
-                    .background(accent.color),
-            )
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                destinations.forEachIndexed { index, destination ->
-                    val isSelected = index == selectedIndex
-                    val itemColor = if (isSelected) PrototypeInk else PrototypeInkMuted
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .selectable(
-                                selected = isSelected,
-                                onClick = {
-                                    performSoftHaptic()
-                                    state.switchTo(destination.route)
-                                },
-                                role = Role.Tab,
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
-                            )
-                            .tvFocusRing(shape = RoundedCornerShape(12.dp)),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = destination.number,
-                            fontFamily = JetBrainsMono,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.08.em,
-                            color = itemColor,
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(tabH)
+                        .heightIn(min = 48.dp)
+                        .graphicsLayer {
+                            if (isPressed) {
+                                translationY = 3.dp.toPx()
+                                scaleX = 0.96f
+                                scaleY = 0.96f
+                            }
+                        }
+                        .drawWithCache {
+                            val rPx = cornerR.toPx()
+                            val w = size.width
+                            val h = size.height
+                            val tabPath = Path().apply {
+                                addRoundRect(
+                                    RoundRect(
+                                        left = 0f,
+                                        top = 0f,
+                                        right = w,
+                                        bottom = h,
+                                        topLeftCornerRadius = CornerRadius(rPx, rPx),
+                                        topRightCornerRadius = CornerRadius(rPx, rPx),
+                                    ),
+                                )
+                            }
+                            val activeBmp = if (isSelected) {
+                                RailPaperCache.renderActiveTab(
+                                    widthPx = w.toInt().coerceAtLeast(1),
+                                    heightPx = h.toInt().coerceAtLeast(1),
+                                    radiusPx = rPx,
+                                    density = density.density,
+                                    topCornersOnly = true,
+                                )
+                            } else {
+                                null
+                            }
+                            onDrawBehind {
+                                if (isSelected) {
+                                    // Soft upward drop shadow: 0 -6px 14px rgba(0,0,0,.45)
+                                    translate(left = 0f, top = -6.dp.toPx()) {
+                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.16f))
+                                    }
+                                    translate(left = 0f, top = -4.dp.toPx()) {
+                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.22f))
+                                    }
+                                    // 0 -3px 0 #8D7F58
+                                    translate(left = 0f, top = -3.dp.toPx()) {
+                                        drawPath(path = tabPath, color = RailActiveEdgeShadow)
+                                    }
+                                    if (activeBmp != null) {
+                                        drawImage(activeBmp)
+                                    }
+                                } else {
+                                    // Soft upward drop shadow: 0 -5px 10px rgba(0,0,0,.4)
+                                    translate(left = 0f, top = -5.dp.toPx()) {
+                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.14f))
+                                    }
+                                    translate(left = 0f, top = -3.dp.toPx()) {
+                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.20f))
+                                    }
+                                    // 0 -2px 0 #120F09
+                                    translate(left = 0f, top = -2.dp.toPx()) {
+                                        drawPath(path = tabPath, color = RailInactiveEdgeShadow)
+                                    }
+                                    // Fill #2B2518
+                                    drawPath(path = tabPath, color = RailInactiveBg)
+                                    // inset 0 1px 0 rgba(217,203,166,.14)
+                                    clipPath(tabPath) {
+                                        drawRoundRect(
+                                            color = RailInactiveHighlight,
+                                            topLeft = Offset(-1.dp.toPx(), 0.5.dp.toPx()),
+                                            size = Size(w + 2.dp.toPx(), h + rPx),
+                                            cornerRadius = CornerRadius(rPx, rPx),
+                                            style = Stroke(width = 1.dp.toPx()),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        .selectable(
+                            selected = isSelected,
+                            onClick = {
+                                performSoftHaptic()
+                                state.switchTo(destination.route)
+                            },
+                            role = Role.Tab,
+                            indication = null,
+                            interactionSource = interactionSource,
                         )
-
-                        Spacer(modifier = Modifier.height(3.dp))
-
+                        .semantics {
+                            contentDescription = tabContentDesc
+                        }
+                        .tvFocusRing(shape = tabShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(iconGap, Alignment.CenterVertically),
+                    ) {
+                        RailTabIcon(
+                            destination = destination,
+                            tint = fg,
+                            size = iconSize,
+                            strokeWidth = iconStroke,
+                        )
                         Text(
                             text = destination.railLabel,
                             style = TextStyle(
-                                fontFamily = BricolageGrotesque,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.12.em,
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = labelSize,
+                                letterSpacing = 0.20.em,
                             ),
-                            color = itemColor,
+                            color = fg,
                             maxLines = 1,
                             softWrap = false,
                         )

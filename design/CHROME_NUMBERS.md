@@ -48,3 +48,21 @@ where `compact = H < 520dp`.
 | Active tab right edge shadow | `3px 0 0 #8D7F58` + `6px 4px 14px rgba(0,0,0,.50)` | 3.0 | 3.0 | 3.0 |
 | Inactive tab right edge shadow | `3px 0 0 #120F09` + `5px 6px 12px rgba(0,0,0,.45)` | 3.0 | 3.0 | 3.0 |
 | Rail gear icon size / stroke | `19px * s` (`hidden` compact) / `1.8px * s` (`#D9CBA6`) | 19.0 / 1.8 | 24.7 / 2.34 | 29.7 / 2.82 |
+
+## Bottom Nav (`#bnav`, `!(W >= 600dp && landscape)`)
+
+| Element | CSS / JS Formula (`views3.html`) | SC = 1.0 | SC = 1.3 | SC = 1.565 |
+| :--- | :--- | ---: | ---: | ---: |
+| Container height (`NAVH`) | `round(76 * s)` | 76.0 | 99.0 | 119.0 |
+| Bottom inset (`INSET`) | `17px` (`12px` compact `H < 520`) | 17.0 | 17.0 | 17.0 |
+| Container horizontal padding | `0 calc(10px * s)` | 10.0 | 13.0 | 15.7 |
+| Tab gap | `calc(6px * s)` | 6.0 | 7.8 | 9.4 |
+| Inactive tab height | `calc(50px * s)` | 50.0 | 65.0 | 78.3 |
+| Active tab height | `calc(64px * s)` (rises `14px * s`) | 64.0 | 83.2 | 100.2 |
+| Tab corner radius | `calc(12px * s)` top-left & top-right, `0` bottom | 12 / 12 / 0 / 0 | 15.6 / 15.6 / 0 / 0 | 18.8 / 18.8 / 0 / 0 |
+| Tab icon-to-label gap | `calc(5px * s)` | 5.0 | 6.5 | 7.8 |
+| Tab icon size / stroke | `19px * s` / `1.7px * s` | 19.0 / 1.7 | 24.7 / 2.21 | 29.7 / 2.66 |
+| Tab label font / tracking | `10.5px * s` (`JetBrainsMono`, weight 400, `0.20em`) | 10.5 | 13.7 | 16.4 |
+| Active tab shadows | `0 -3px 0 #8D7F58`, `0 -6px 14px rgba(0,0,0,.45)` | -3.0 | -3.0 | -3.0 |
+| Inactive tab highlight & shadows | `inset 0 1px 0 rgba(217,203,166,.14)`, `0 -2px 0 #120F09`, `0 -5px 10px rgba(0,0,0,.4)` | -2.0 | -2.0 | -2.0 |
+| Press transform | `translateY(3px) scale(.96)` | 3.0 / 0.96 | 3.0 / 0.96 | 3.0 / 0.96 |

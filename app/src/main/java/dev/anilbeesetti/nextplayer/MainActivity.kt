@@ -74,6 +74,8 @@ import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.components.DeskBackground
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
+import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavHeightDp
+import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavInsetDp
 import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.components.railWidthDp
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisibleSetter
@@ -319,6 +321,12 @@ fun NavigationLayout(
         winWidthDp = configuration.screenWidthDp,
         winHeightDp = configuration.screenHeightDp,
     )
+    val bottomNavHeight = bottomNavHeightDp(
+        winWidthDp = configuration.screenWidthDp,
+        winHeightDp = configuration.screenHeightDp,
+    )
+    val bottomNavInset = bottomNavInsetDp(winHeightDp = configuration.screenHeightDp)
+    val bottomBarReserved = bottomNavHeight + bottomNavInset
     val selectedFabState = state.destinations[state.selectedIndex].fabKey?.let(
         block = fabStates::get,
     )
@@ -349,7 +357,7 @@ fun NavigationLayout(
             content(
                 PaddingValues(
                     start = if (useNavRail && showBottomBar) railWidth else 0.dp,
-                    bottom = if (!useNavRail && showBottomBar) 64.dp else 0.dp,
+                    bottom = if (!useNavRail && showBottomBar) bottomBarReserved else 0.dp,
                 ),
             )
         }
@@ -388,7 +396,7 @@ fun NavigationLayout(
                 .navigationBarsPadding()
                 .padding(
                     end = if (useNavRail) 24.dp else 16.dp,
-                    bottom = if (useNavRail) 24.dp else (64.dp + 16.dp),
+                    bottom = if (useNavRail) 24.dp else (bottomBarReserved + 16.dp),
                 ),
         ) {
             displayedFabState?.let { fab ->

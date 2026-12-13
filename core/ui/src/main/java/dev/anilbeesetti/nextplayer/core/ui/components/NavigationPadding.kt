@@ -29,3 +29,11 @@ fun railWidthDp(winWidthDp: Int, winHeightDp: Int): Dp {
     val sc = crateScaleFactor(winWidthDp, winHeightDp)
     return (106f * sc).roundToInt().dp
 }
+
+fun bottomNavHeightDp(winWidthDp: Int, winHeightDp: Int): Dp {
+    val sc = crateScaleFactor(winWidthDp, winHeightDp)
+    return (76f * sc).roundToInt().dp
+}
+
+fun bottomNavInsetDp(winHeightDp: Int): Dp =
+    if (winHeightDp < 520) 12.dp else 17.dp
