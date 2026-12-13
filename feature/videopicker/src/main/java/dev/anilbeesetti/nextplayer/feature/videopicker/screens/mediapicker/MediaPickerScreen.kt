@@ -242,6 +242,8 @@ internal fun MediaPickerScreenContent(
                     recentlyPlayedVideo = state.recentlyPlayedVideo,
                     isCrateView = showCrateView,
                     showViewSwitch = state.preferences.mediaViewMode == MediaViewMode.FOLDERS,
+                    sortBy = state.preferences.sortBy,
+                    sortOrder = state.preferences.sortOrder,
                     onResumeClick = onFabClick,
                     onSearchClick = { onAction(MediaPickerAction.OnSearchClick) },
                     onQuickSettingsClick = { showQuickSettingsDialog = true },
