@@ -31,3 +31,20 @@ where `compact = H < 520dp`.
 | SORT row horizontal inset | `14px * s` | 14.0 | 18.2 | 21.9 |
 | SORT `"SORT"` label font | `9.5px * s`, `600`, tracking `0.16em` | 9.5 | 12.35 | 14.9 |
 | SORT value font | `10px * s`, `800`/`700`, tracking `0.14em` | 10.0 | 13.0 | 15.65 |
+
+## Left Rail (`#rail`, landscape `W >= 600dp`)
+
+| Element | CSS / JS Formula (`views3.html`) | SC = 1.0 | SC = 1.3 | SC = 1.565 |
+| :--- | :--- | ---: | ---: | ---: |
+| Rail width (`RAILW`) | `round(106 * s)` (`58` if `compact && W<720`, `72` if `compact && W>=720`) | 106.0 | 138.0 | 166.0 |
+| Rail vertical padding | `14px 0` (`8px 0` compact) | 14.0 | 14.0 | 14.0 |
+| Tabs container margin Y / gap | `8px` (`4px` compact) / `clamp(4px, 1.6vh, 12px)` (`4px` compact) | 8 / 4..12 | 8 / 4..12 | 8 / 4..12 |
+| Tab max height | `112px` | 112.0 | 112.0 | 112.0 |
+| Tab corner radius | `0 14px 14px 0` (scaled by `s`) | 0 / 14 / 14 / 0 | 0 / 18.2 / 18.2 / 0 | 0 / 21.9 / 21.9 / 0 |
+| Tab icon-to-label gap | `8px` | 8.0 | 8.0 | 8.0 |
+| Tab icon size / stroke | `19px * s` (`hidden` compact) / `1.7px * s` | 19.0 / 1.7 | 24.7 / 2.21 | 29.7 / 2.66 |
+| Tab label font / tracking | `11px * s` (`9.5px` compact) / `0.24em` | 11.0 | 14.3 | 17.2 |
+| Active tab stick-out (`margin-right`) | `16px * s` (`10px * s` compact) | 16.0 | 20.8 | 25.0 |
+| Active tab right edge shadow | `3px 0 0 #8D7F58` + `6px 4px 14px rgba(0,0,0,.50)` | 3.0 | 3.0 | 3.0 |
+| Inactive tab right edge shadow | `3px 0 0 #120F09` + `5px 6px 12px rgba(0,0,0,.45)` | 3.0 | 3.0 | 3.0 |
+| Rail gear icon size / stroke | `19px * s` (`hidden` compact) / `1.8px * s` (`#D9CBA6`) | 19.0 / 1.8 | 24.7 / 2.34 | 29.7 / 2.82 |

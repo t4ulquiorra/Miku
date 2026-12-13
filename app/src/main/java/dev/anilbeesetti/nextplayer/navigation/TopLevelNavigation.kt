@@ -1,5 +1,12 @@
 package dev.anilbeesetti.nextplayer.navigation
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Shader
 import android.os.Build
 import android.view.RoundedCorner
 import androidx.annotation.StringRes
@@ -21,6 +28,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +47,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
@@ -66,6 +76,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -78,6 +89,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -106,11 +118,23 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlin.math.floor
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -132,6 +156,9 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeBorderStrong
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkDim
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkMuted
+import dev.anilbeesetti.nextplayer.core.ui.components.crateScaleFactor
+import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
+import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypePaper0
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeSurface
 import dev.anilbeesetti.nextplayer.feature.more.navigation.MoreRoute
 import dev.anilbeesetti.nextplayer.feature.network.navigation.NetworkRoute
@@ -652,20 +679,36 @@ internal fun rememberSoftHaptic(): () -> Unit {
     }
 }
 
+private val RailInactiveBg = Color(0xFF2B2518)
+private val RailInactiveInk = Color(0xFFA39A82)
+private val RailInactiveHighlight = Color(0x24D9CBA6) // rgba(217,203,166,.14)
+private val RailInactiveEdgeShadow = Color(0xFF120F09)
+private val RailActiveEdgeShadow = Color(0xFF8D7F58)
+
 @Composable
 fun NextNavigationRail(
     state: TopLevelNavState,
     modifier: Modifier = Modifier,
-    railWidth: Dp = 96.dp,
+    railWidth: Dp = 106.dp,
     topBarHeight: Dp = 0.dp,
     onSettingsClick: () -> Unit = { state.currentStack.navigateToSettings() },
 ) {
-    val isCompact = railWidth < 80.dp
-    val accent = LocalAppAccent.current
+    val config = LocalConfiguration.current
+    val compact = config.screenHeightDp < 520
+    val sc = crateScaleFactor(config.screenWidthDp, config.screenHeightDp)
     val performSoftHaptic = rememberSoftHaptic()
+    val density = LocalDensity.current
 
     val destinations = state.destinations
     val selectedIndex = state.selectedIndex.coerceIn(0, destinations.lastIndex)
+
+    val railPadV = if (compact) 8.dp else 14.dp
+    val tabsMarginV = if (compact) 4.dp else 8.dp
+    val stickOut = if (compact) 10.dp else (16f * sc).dp
+    val cornerR = (14f * sc).dp
+    val iconSize = (19f * sc).dp
+    val iconStroke = (1.7f * sc).dp
+    val labelSize = ((if (compact) 9.5f else 11f) * sc).sp
 
     Box(
         modifier = modifier
@@ -680,45 +723,129 @@ fun NextNavigationRail(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(top = topBarHeight)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(vertical = railPadV),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 4 Items with sliding accent marker bar on the rail's left edge
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(vertical = tabsMarginV),
             ) {
-                val totalHeight = maxHeight
-                val itemCount = destinations.size
-                val itemHeight = if (itemCount > 0) totalHeight / itemCount else 0.dp
-                val targetMarkerY = itemHeight * selectedIndex
+                val totalH = maxHeight
+                val count = destinations.size.coerceAtLeast(1)
+                val tabsGap = if (compact) {
+                    4.dp
+                } else {
+                    (totalH * 0.016f).coerceIn(4.dp, 12.dp)
+                }
+                val availPerTab = ((totalH - tabsGap * (count - 1)) / count)
+                    .coerceIn(0.dp, 112.dp)
 
-                val animatedMarkerY by animateDpAsState(
-                    targetValue = targetMarkerY,
-                    animationSpec = RailMarkerSpring,
-                    label = "rail_marker_spring",
-                )
-
-                // Accent marker bar on the left edge
-                Box(
-                    modifier = Modifier
-                        .offset(y = animatedMarkerY)
-                        .width(if (isCompact) 3.dp else 4.dp)
-                        .height(itemHeight)
-                        .background(accent.color),
-                )
-
-                // 4 items
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(tabsGap, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.Start,
+                ) {
                     destinations.forEachIndexed { index, destination ->
                         val isSelected = index == selectedIndex
-                        val itemColor = if (isSelected) PrototypeInk else PrototypeInkMuted
+                        val tabWidth = (if (isSelected) railWidth + stickOut else railWidth).coerceAtLeast(48.dp)
+                        val tabWidthPx = with(density) { tabWidth.roundToPx() }
+                        val railWidthPx = with(density) { railWidth.roundToPx() }
+                        val tabShape = RoundedCornerShape(topEnd = cornerR, bottomEnd = cornerR)
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val tabContentDesc = stringResource(destination.labelRes)
 
-                        Column(
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(itemHeight)
+                                .height(availPerTab)
+                                .widthIn(min = 48.dp)
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(
+                                        constraints.copy(minWidth = tabWidthPx, maxWidth = tabWidthPx),
+                                    )
+                                    layout(railWidthPx, placeable.height) {
+                                        placeable.placeRelative(0, 0)
+                                    }
+                                }
+                                .graphicsLayer {
+                                    if (isPressed) {
+                                        translationX = -3.dp.toPx()
+                                        scaleX = 0.97f
+                                        scaleY = 0.97f
+                                    }
+                                }
+                                .drawWithCache {
+                                    val rPx = cornerR.toPx()
+                                    val w = size.width
+                                    val h = size.height
+                                    val edgePx = 3.dp.toPx()
+                                    val activeBmp = if (isSelected) {
+                                        RailPaperCache.renderActiveTab(
+                                            widthPx = w.toInt().coerceAtLeast(1),
+                                            heightPx = h.toInt().coerceAtLeast(1),
+                                            radiusPx = rPx,
+                                            density = density.density,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    onDrawBehind {
+                                        if (isSelected) {
+                                            // Drop shadow: 6px 4px 14px rgba(0,0,0,.50)
+                                            drawRoundRect(
+                                                color = Color.Black.copy(alpha = 0.28f),
+                                                topLeft = Offset(6.dp.toPx(), 4.dp.toPx()),
+                                                size = Size(w, h),
+                                                cornerRadius = CornerRadius(rPx, rPx),
+                                            )
+                                            // 3px 0 0 #8D7F58
+                                            drawRoundRect(
+                                                color = RailActiveEdgeShadow,
+                                                topLeft = Offset(edgePx, 0f),
+                                                size = Size(w, h),
+                                                cornerRadius = CornerRadius(rPx, rPx),
+                                            )
+                                            if (activeBmp != null) {
+                                                drawImage(activeBmp)
+                                            }
+                                        } else {
+                                            // Drop shadow: 5px 6px 12px rgba(0,0,0,.45)
+                                            drawRoundRect(
+                                                color = Color.Black.copy(alpha = 0.25f),
+                                                topLeft = Offset(5.dp.toPx(), 6.dp.toPx()),
+                                                size = Size(w, h),
+                                                cornerRadius = CornerRadius(rPx, rPx),
+                                            )
+                                            // 3px 0 0 #120F09
+                                            drawRoundRect(
+                                                color = RailInactiveEdgeShadow,
+                                                topLeft = Offset(edgePx, 0f),
+                                                size = Size(w, h),
+                                                cornerRadius = CornerRadius(rPx, rPx),
+                                            )
+                                        }
+                                    }
+                                }
+                                .clip(tabShape)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(RailInactiveBg)
+                                            .drawBehind {
+                                                drawRect(
+                                                    color = RailInactiveHighlight,
+                                                    topLeft = Offset.Zero,
+                                                    size = Size(size.width, 1.dp.toPx()),
+                                                )
+                                            }
+                                    },
+                                )
+                                .semantics { contentDescription = tabContentDesc }
                                 .selectable(
                                     selected = isSelected,
                                     onClick = {
@@ -727,70 +854,60 @@ fun NextNavigationRail(
                                     },
                                     role = Role.Tab,
                                     indication = null,
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = interactionSource,
                                 )
-                                .tvFocusRing(shape = RoundedCornerShape(12.dp)),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                                .tvFocusRing(shape = tabShape),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = destination.number,
-                                fontFamily = JetBrainsMono,
-                                fontSize = if (isCompact) 9.5.sp else 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = if (isCompact) 0.08.em else 0.1.em,
-                                color = itemColor,
-                            )
-
-                            Spacer(modifier = Modifier.height(if (isCompact) 10.dp else 14.dp))
-
-                            Text(
-                                text = destination.railLabel,
-                                modifier = Modifier.graphicsLayer { rotationZ = -90f },
-                                style = TextStyle(
-                                    fontFamily = BricolageGrotesque,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = if (isCompact) 11.5.sp else 14.sp,
-                                    letterSpacing = if (isCompact) 0.16.em else 0.22.em,
-                                ),
-                                color = itemColor,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                            val fg = if (isSelected) PrototypeInkPaper else RailInactiveInk
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                            ) {
+                                if (!compact) {
+                                    RailTabIcon(
+                                        destination = destination,
+                                        tint = if (isSelected) fg else fg.copy(alpha = 0.70f),
+                                        size = iconSize,
+                                        strokeWidth = iconStroke,
+                                    )
+                                }
+                                Text(
+                                    text = destination.railLabel,
+                                    modifier = Modifier.graphicsLayer { rotationZ = -90f },
+                                    style = TextStyle(
+                                        fontFamily = BricolageGrotesque,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = labelSize,
+                                        letterSpacing = 0.24.em,
+                                    ),
+                                    color = fg,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Settings gear button pinned at bottom
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        bottom = if (isCompact) 16.dp else 20.dp,
-                        top = if (isCompact) 8.dp else 12.dp,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                val interactionSource = remember { MutableInteractionSource() }
-                val isPressed by interactionSource.collectIsPressedAsState()
-                val scale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.92f else 1f,
-                    label = "gear_scale",
-                )
-
+            if (!compact) {
+                val gearInteraction = remember { MutableInteractionSource() }
+                val gearPressed by gearInteraction.collectIsPressedAsState()
+                val settingsDesc = stringResource(R.string.settings)
                 Box(
                     modifier = Modifier
-                        .size(if (isCompact) 38.dp else 44.dp)
+                        .size(48.dp)
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
+                            if (gearPressed) {
+                                translationX = -3.dp.toPx()
+                                scaleX = 0.97f
+                                scaleY = 0.97f
+                            }
                         }
-                        .clip(CircleShape)
-                        .background(PrototypeSurface)
-                        .border(1.dp, PrototypeBorderStrong, CircleShape)
+                        .semantics { contentDescription = settingsDesc }
                         .clickable(
-                            interactionSource = interactionSource,
+                            interactionSource = gearInteraction,
                             indication = null,
                             onClick = {
                                 performSoftHaptic()
@@ -800,15 +917,236 @@ fun NextNavigationRail(
                         .tvFocusRing(shape = CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = NextIcons.Settings,
-                        contentDescription = stringResource(R.string.settings),
-                        tint = PrototypeInkMuted,
-                        modifier = Modifier.size(if (isCompact) 18.dp else 20.dp),
+                    RailGearIcon(
+                        size = iconSize,
+                        strokeWidth = (1.8f * sc).dp,
+                        tint = PrototypePaper0,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RailTabIcon(
+    destination: TopLevelDestination,
+    tint: Color,
+    size: Dp,
+    strokeWidth: Dp,
+) {
+    Canvas(modifier = Modifier.size(size)) {
+        val sx = this.size.width / 24f
+        val sy = this.size.height / 24f
+        val stroke = Stroke(
+            width = strokeWidth.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        when (destination) {
+            TopLevelDestination.MEDIA -> {
+                // <path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 9.5v10h11v-10"/><path d="M10 19.5v-5h4v5"/>
+                val roof = Path().apply {
+                    moveTo(4f * sx, 11f * sy)
+                    lineTo(12f * sx, 4.5f * sy)
+                    lineTo(20f * sx, 11f * sy)
+                }
+                val body = Path().apply {
+                    moveTo(6.5f * sx, 9.5f * sy)
+                    lineTo(6.5f * sx, 19.5f * sy)
+                    lineTo(17.5f * sx, 19.5f * sy)
+                    lineTo(17.5f * sx, 9.5f * sy)
+                }
+                val door = Path().apply {
+                    moveTo(10f * sx, 19.5f * sy)
+                    lineTo(10f * sx, 14.5f * sy)
+                    lineTo(14f * sx, 14.5f * sy)
+                    lineTo(14f * sx, 19.5f * sy)
+                }
+                drawPath(roof, tint, style = stroke)
+                drawPath(body, tint, style = stroke)
+                drawPath(door, tint, style = stroke)
+            }
+
+            TopLevelDestination.PLAYLISTS -> {
+                // <path d="M4 7h10M4 12h9M4 17h6"/><path d="M16.5 11.5v7l4.5-3.5z"/>
+                drawLine(tint, Offset(4f * sx, 7f * sy), Offset(14f * sx, 7f * sy), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(4f * sx, 12f * sy), Offset(13f * sx, 12f * sy), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(4f * sx, 17f * sy), Offset(10f * sx, 17f * sy), stroke.width, StrokeCap.Round)
+                val play = Path().apply {
+                    moveTo(16.5f * sx, 11.5f * sy)
+                    lineTo(16.5f * sx, 18.5f * sy)
+                    lineTo(21f * sx, 15f * sy)
+                    close()
+                }
+                drawPath(play, tint, style = stroke)
+            }
+
+            TopLevelDestination.NETWORK -> {
+                // <circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.4 3.4 5.2 3.4 8S14.5 17.6 12 20M12 4c-2.5 2.4-3.4 5.2-3.4 8s.9 5.6 3.4 8"/>
+                drawCircle(tint, radius = 8f * sx, center = Offset(12f * sx, 12f * sy), style = stroke)
+                drawLine(tint, Offset(4f * sx, 12f * sy), Offset(20f * sx, 12f * sy), stroke.width, StrokeCap.Round)
+                val meridians = Path().apply {
+                    moveTo(12f * sx, 4f * sy)
+                    cubicTo(14.5f * sx, 6.4f * sy, 15.4f * sx, 9.2f * sy, 15.4f * sx, 12f * sy)
+                    cubicTo(15.4f * sx, 14.8f * sy, 14.5f * sx, 17.6f * sy, 12f * sx, 20f * sy)
+                    moveTo(12f * sx, 4f * sy)
+                    cubicTo(9.5f * sx, 6.4f * sy, 8.6f * sx, 9.2f * sy, 8.6f * sx, 12f * sy)
+                    cubicTo(8.6f * sx, 14.8f * sy, 9.5f * sx, 17.6f * sy, 12f * sx, 20f * sy)
+                }
+                drawPath(meridians, tint, style = stroke)
+            }
+
+            TopLevelDestination.MORE -> {
+                // 3 filled circles r=1.5 at (6,12), (12,12), (18,12)
+                for (cx in floatArrayOf(6f, 12f, 18f)) {
+                    drawCircle(tint, radius = 1.5f * sx, center = Offset(cx * sx, 12f * sy))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailGearIcon(
+    size: Dp,
+    strokeWidth: Dp,
+    tint: Color,
+) {
+    Canvas(modifier = Modifier.size(size)) {
+        val sx = this.size.width / 24f
+        val sy = this.size.height / 24f
+        val stroke = Stroke(
+            width = strokeWidth.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        drawCircle(tint, radius = 3f * sx, center = Offset(12f * sx, 12f * sy), style = stroke)
+        val rays = arrayOf(
+            floatArrayOf(12f, 3f, 12f, 6f),
+            floatArrayOf(12f, 18f, 12f, 21f),
+            floatArrayOf(3f, 12f, 6f, 12f),
+            floatArrayOf(18f, 12f, 21f, 12f),
+            floatArrayOf(5.6f, 5.6f, 7.7f, 7.7f),
+            floatArrayOf(16.3f, 16.3f, 18.4f, 18.4f),
+            floatArrayOf(18.4f, 5.6f, 16.3f, 7.7f),
+            floatArrayOf(7.7f, 16.3f, 5.6f, 18.4f),
+        )
+        for (r in rays) {
+            drawLine(
+                tint,
+                Offset(r[0] * sx, r[1] * sy),
+                Offset(r[2] * sx, r[3] * sy),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+private object RailPaperCache {
+    private var grainTile: Bitmap? = null
+
+    fun renderActiveTab(widthPx: Int, heightPx: Int, radiusPx: Float, density: Float): ImageBitmap {
+        val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(out)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+        val clipPath = android.graphics.Path().apply {
+            addRoundRect(
+                android.graphics.RectF(0f, 0f, w, h),
+                floatArrayOf(0f, 0f, radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f),
+                android.graphics.Path.Direction.CW,
+            )
+        }
+        c.save()
+        c.clipPath(clipPath)
+
+        // Base #D3C59E (views3.html:798)
+        c.drawColor(0xFFD3C59E.toInt())
+
+        // Paper grain var(--pg)
+        val grain = getOrCreateGrainTile()
+        val grainPaint = AndroidPaint(AndroidPaint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+                setLocalMatrix(Matrix().apply { setScale(density, density) })
+            }
+        }
+        c.drawRect(0f, 0f, w, h, grainPaint)
+
+        // Light overlay var(--pl): rgba(255,247,220,.30) 0%, 0 at 42%, rgba(90,66,24,.13) 100%
+        val lightPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                h,
+                intArrayOf(0x4DFFF7DC, 0x00FFF7DC, 0x215A4218),
+                floatArrayOf(0f, 0.42f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(0f, 0f, w, h, lightPaint)
+        c.restore()
+        return out.asImageBitmap()
+    }
+
+    @Synchronized
+    private fun getOrCreateGrainTile(): Bitmap {
+        grainTile?.let { return it }
+        val size = 160
+        val pixels = IntArray(size * size)
+        val rByte = (0.30f * 255f).toInt()
+        val gByte = (0.24f * 255f).toInt()
+        val bByte = (0.12f * 255f).toInt()
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val n = fbmTileable(x, y, size, freq = 0.8f, octaves = 2, seed = 3)
+                val a = (n * 0.14f * 255f).toInt().coerceIn(0, 255)
+                pixels[y * size + x] = (a shl 24) or (rByte shl 16) or (gByte shl 8) or bByte
+            }
+        }
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).also { grainTile = it }
+    }
+
+    private fun fbmTileable(px: Int, py: Int, period: Int, freq: Float, octaves: Int, seed: Int): Float {
+        var sum = 0f
+        var amp = 0.5f
+        var norm = 0f
+        var f = freq
+        for (o in 0 until octaves) {
+            val p = (period * f).toInt().coerceAtLeast(1)
+            val x = px * f
+            val y = py * f
+            val x0 = floor(x).toInt()
+            val y0 = floor(y).toInt()
+            val tx = x - x0
+            val ty = y - y0
+            val sx = tx * tx * (3f - 2f * tx)
+            val sy = ty * ty * (3f - 2f * ty)
+            val ix0 = ((x0 % p) + p) % p
+            val ix1 = (ix0 + 1) % p
+            val iy0 = ((y0 % p) + p) % p
+            val iy1 = (iy0 + 1) % p
+            val n00 = hash2(ix0, iy0, seed + o * 131)
+            val n10 = hash2(ix1, iy0, seed + o * 131)
+            val n01 = hash2(ix0, iy1, seed + o * 131)
+            val n11 = hash2(ix1, iy1, seed + o * 131)
+            val nx0 = n00 + (n10 - n00) * sx
+            val nx1 = n01 + (n11 - n01) * sx
+            sum += (nx0 + (nx1 - nx0) * sy) * amp
+            norm += amp
+            amp *= 0.5f
+            f *= 2f
+        }
+        return if (norm > 0f) (sum / norm).coerceIn(0f, 1f) else 0f
+    }
+
+    private fun hash2(x: Int, y: Int, seed: Int): Float {
+        var h = x * 374761393 + y * 668265263 + seed * 1442695041
+        h = (h xor (h ushr 13)) * 1274126177
+        h = h xor (h ushr 16)
+        return (h and 0x7FFFFFFF).toFloat() / 0x7FFFFFFF.toFloat()
     }
 }
 

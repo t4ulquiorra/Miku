@@ -8,14 +8,24 @@ import kotlin.math.roundToInt
 val LocalNavigationBottomPadding = compositionLocalOf { 0.dp }
 val LocalNavigationRailPadding = compositionLocalOf { 0.dp }
 
+fun crateScaleFactor(winWidthDp: Int, winHeightDp: Int): Float {
+    if (winHeightDp < 520) return 1f
+    return (1f + (minOf(winWidthDp, winHeightDp) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
+}
+
 fun crateTopBarHeightDp(winWidthDp: Int, winHeightDp: Int): Dp {
     val compact = winHeightDp < 520
-    val sc = if (compact) {
-        1f
-    } else {
-        (1f + (minOf(winWidthDp, winHeightDp) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
-    }
+    val sc = crateScaleFactor(winWidthDp, winHeightDp)
     val baseH = if (compact) 50 else (71f * sc).roundToInt()
     val xtra = (22f * (if (compact) 0.8f else sc)).roundToInt()
     return (baseH + xtra).dp
+}
+
+fun railWidthDp(winWidthDp: Int, winHeightDp: Int): Dp {
+    val compact = winHeightDp < 520
+    if (compact) {
+        return if (winWidthDp < 720) 58.dp else 72.dp
+    }
+    val sc = crateScaleFactor(winWidthDp, winHeightDp)
+    return (106f * sc).roundToInt().dp
 }

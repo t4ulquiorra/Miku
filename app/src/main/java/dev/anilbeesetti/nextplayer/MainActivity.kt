@@ -75,6 +75,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.DeskBackground
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
+import dev.anilbeesetti.nextplayer.core.ui.components.railWidthDp
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisibleSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelFabSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
@@ -310,7 +311,10 @@ fun NavigationLayout(
         state.currentStack.lastOrNull()?.let { state.topLevelContentKeys.contains(element = it) } ==
             true
     val navVisible = showNavigation && showBottomBar
-    val railWidth = 96.dp
+    val railWidth = railWidthDp(
+        winWidthDp = configuration.screenWidthDp,
+        winHeightDp = configuration.screenHeightDp,
+    )
     val topBarHeight = crateTopBarHeightDp(
         winWidthDp = configuration.screenWidthDp,
         winHeightDp = configuration.screenHeightDp,
@@ -323,20 +327,6 @@ fun NavigationLayout(
 
     Box(modifier = Modifier.fillMaxSize()) {
         DeskBackground(modifier = Modifier.fillMaxSize())
-
-        AnimatedVisibility(
-            visible = navVisible && useNavRail,
-            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
-            modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            NextNavigationRail(
-                state = state,
-                railWidth = railWidth,
-                topBarHeight = topBarHeight,
-                onSettingsClick = { state.currentStack.navigateToSettings() },
-            )
-        }
 
         Box(
             modifier = modifier
@@ -361,6 +351,20 @@ fun NavigationLayout(
                     start = if (useNavRail && showBottomBar) railWidth else 0.dp,
                     bottom = if (!useNavRail && showBottomBar) 64.dp else 0.dp,
                 ),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = navVisible && useNavRail,
+            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
+            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
+            NextNavigationRail(
+                state = state,
+                railWidth = railWidth,
+                topBarHeight = topBarHeight,
+                onSettingsClick = { state.currentStack.navigateToSettings() },
             )
         }
 
