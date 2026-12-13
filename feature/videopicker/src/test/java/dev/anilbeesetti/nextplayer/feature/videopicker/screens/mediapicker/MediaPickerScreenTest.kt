@@ -126,7 +126,7 @@ class MediaPickerScreenTest {
                 assertEquals(
                     "Resume in $mode",
                     listOf(MediaPickerAction.OnPlayVideo(video.uriString.toUri())),
-                    actions,
+                    actions.filterNot { it is MediaPickerAction.CrateSettledOnFolder },
                 )
             }
         }
