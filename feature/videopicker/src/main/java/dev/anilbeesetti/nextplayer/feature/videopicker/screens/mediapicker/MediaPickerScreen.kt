@@ -202,8 +202,7 @@ internal fun MediaPickerScreenContent(
     var showRenameActionFor: Video? by rememberSaveable { mutableStateOf(value = null) }
     var showDeleteVideosConfirmation by rememberSaveable { mutableStateOf(value = false) }
     var savedCrateFolderPath by rememberSaveable { mutableStateOf<String?>(value = null) }
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val showCrateView = isLandscape
+    val showCrateView = true
 
     val mediaHolder = (state.mediaDataState as? DataState.Success)?.value
     val onFabClick = {

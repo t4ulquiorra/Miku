@@ -861,7 +861,7 @@ fun NextNavigationRail(
                             val fg = if (isSelected) PrototypeInkPaper else RailInactiveInk
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                                verticalArrangement = Arrangement.spacedBy((8f * sc).dp, Alignment.CenterVertically),
                             ) {
                                 if (!compact) {
                                     RailTabIcon(
@@ -873,12 +873,11 @@ fun NextNavigationRail(
                                 }
                                 Text(
                                     text = destination.railLabel,
-                                    modifier = Modifier.graphicsLayer { rotationZ = -90f },
                                     style = TextStyle(
                                         fontFamily = BricolageGrotesque,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = labelSize,
-                                        letterSpacing = 0.24.em,
+                                        letterSpacing = if (compact && railWidth <= 58.dp) 0.08.em else 0.24.em,
                                     ),
                                     color = fg,
                                     maxLines = 1,

@@ -41,9 +41,9 @@ where `compact = H < 520dp`.
 | Tabs container margin Y / gap | `8px` (`4px` compact) / `clamp(4px, 1.6vh, 12px)` (`4px` compact) | 8 / 4..12 | 8 / 4..12 | 8 / 4..12 |
 | Tab max height | `112px` | 112.0 | 112.0 | 112.0 |
 | Tab corner radius | `0 14px 14px 0` (scaled by `s`) | 0 / 14 / 14 / 0 | 0 / 18.2 / 18.2 / 0 | 0 / 21.9 / 21.9 / 0 |
-| Tab icon-to-label gap | `8px` | 8.0 | 8.0 | 8.0 |
+| Tab icon-to-label gap | `8px * s` | 8.0 | 10.4 | 12.5 |
 | Tab icon size / stroke | `19px * s` (`hidden` compact) / `1.7px * s` | 19.0 / 1.7 | 24.7 / 2.21 | 29.7 / 2.66 |
-| Tab label font / tracking | `11px * s` (`9.5px` compact) / `0.24em` | 11.0 | 14.3 | 17.2 |
+| Tab label font / tracking | `11px * s` (`9.5px` compact) / `0.24em` (`0.08em` at `58dp` compact); horizontal unrotated text below icon (**app differs from views3 on purpose**) | 11.0 | 14.3 | 17.2 |
 | Active tab stick-out (`margin-right`) | `16px * s` (`10px * s` compact) | 16.0 | 20.8 | 25.0 |
 | Active tab right edge shadow | `3px 0 0 #8D7F58` + `6px 4px 14px rgba(0,0,0,.50)` | 3.0 | 3.0 | 3.0 |
 | Inactive tab right edge shadow | `3px 0 0 #120F09` + `5px 6px 12px rgba(0,0,0,.45)` | 3.0 | 3.0 | 3.0 |

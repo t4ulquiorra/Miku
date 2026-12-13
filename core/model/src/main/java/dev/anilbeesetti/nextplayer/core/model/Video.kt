@@ -25,7 +25,10 @@ data class Video(
     val subtitleStreams: List<SubtitleStreamInfo> = emptyList(),
 ) : Serializable {
 
-    val displayName: String = nameWithExtension.substringBeforeLast(delimiter = ".")
+    val displayName: String = nameWithExtension
+        .substringBeforeLast(delimiter = ".")
+        .replace('\u02BC', '\'')
+        .replace('\uFF07', '\'')
     val playedPercentage: Float? = playbackPosition?.let { playbackPosition ->
         when {
             duration <= 0 -> null
