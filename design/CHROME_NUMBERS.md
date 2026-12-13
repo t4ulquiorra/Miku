@@ -54,7 +54,7 @@ where `compact = H < 520dp`.
 | Element | CSS / JS Formula (`views3.html`) | SC = 1.0 | SC = 1.3 | SC = 1.565 |
 | :--- | :--- | ---: | ---: | ---: |
 | Container height (`NAVH`) | `round(76 * s)` | 76.0 | 99.0 | 119.0 |
-| Bottom inset (`INSET`) | `17px` (`12px` compact `H < 520`) | 17.0 | 17.0 | 17.0 |
+| Bottom inset (`INSET`) | `17px` (`12px` compact `H < 520`); app uses `0dp` + real system `navigationBars` inset inside each tab | 17.0 (0) | 17.0 (0) | 17.0 (0) |
 | Container horizontal padding | `0 calc(10px * s)` | 10.0 | 13.0 | 15.7 |
 | Tab gap | `calc(6px * s)` | 6.0 | 7.8 | 9.4 |
 | Inactive tab height | `calc(50px * s)` | 50.0 | 65.0 | 78.3 |

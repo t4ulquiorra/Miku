@@ -35,5 +35,9 @@ fun bottomNavHeightDp(winWidthDp: Int, winHeightDp: Int): Dp {
     return (76f * sc).roundToInt().dp
 }
 
-fun bottomNavInsetDp(winHeightDp: Int): Dp =
-    if (winHeightDp < 520) 12.dp else 17.dp
+/**
+ * Prototype's INSET (17dp / 12dp) only simulated a phone gesture bar; the app uses the real
+ * system navigation-bar inset inside each bottom tab instead.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun bottomNavInsetDp(winHeightDp: Int): Dp = 0.dp

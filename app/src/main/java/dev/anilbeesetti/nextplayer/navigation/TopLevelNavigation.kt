@@ -39,12 +39,14 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -160,7 +162,6 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkDim
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkMuted
 import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavHeightDp
-import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavInsetDp
 import dev.anilbeesetti.nextplayer.core.ui.components.crateScaleFactor
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypePaper0
@@ -1168,10 +1169,10 @@ private object RailPaperCache {
 /**
  * Standing paper folder tabs bottom navigation bar (views3.html #bnav).
  *
- * Transparent container floating [bottomNavInsetDp] above the bottom edge (with navigation bar insets),
- * height [bottomNavHeightDp] (round(76 * sc)), 10 * sc horizontal padding, 6 * sc gap,
- * inactive 50 * sc dark tabs (#2B2518) and active 64 * sc paper tab (#D3C59E + grain/light)
- * rising 14 * sc above the others.
+ * Tabs sit flush against the window bottom edge with the real system navigation-bar inset
+ * applied as bottom padding inside each tab, height [bottomNavHeightDp] (round(76 * sc)) +
+ * system nav-bar inset, 10 * sc horizontal padding, 6 * sc gap, inactive 50 * sc dark tabs
+ * (#2B2518) and active 64 * sc paper tab (#D3C59E + grain/light) rising 14 * sc above the others.
  */
 @Composable
 fun NextBottomRail(
@@ -1181,7 +1182,7 @@ fun NextBottomRail(
     val config = LocalConfiguration.current
     val sc = crateScaleFactor(config.screenWidthDp, config.screenHeightDp)
     val navH = bottomNavHeightDp(config.screenWidthDp, config.screenHeightDp)
-    val inset = bottomNavInsetDp(config.screenHeightDp)
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val destinations = state.destinations
     val selectedIndex = state.selectedIndex.coerceIn(0, destinations.lastIndex)
     val performSoftHaptic = rememberSoftHaptic()
@@ -1200,9 +1201,8 @@ fun NextBottomRail(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = inset, start = hPad, end = hPad)
-            .height(navH),
+            .padding(start = hPad, end = hPad)
+            .height(navH + navBarBottom),
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -1211,7 +1211,8 @@ fun NextBottomRail(
         ) {
             destinations.forEachIndexed { index, destination ->
                 val isSelected = index == selectedIndex
-                val tabH = (if (isSelected) activeH else inactiveH).coerceAtLeast(48.dp)
+                val contentH = (if (isSelected) activeH else inactiveH).coerceAtLeast(48.dp)
+                val tabH = contentH + navBarBottom
                 val tabShape = RoundedCornerShape(topStart = cornerR, topEnd = cornerR)
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
@@ -1222,7 +1223,7 @@ fun NextBottomRail(
                     modifier = Modifier
                         .weight(1f)
                         .height(tabH)
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 48.dp + navBarBottom)
                         .graphicsLayer {
                             if (isPressed) {
                                 translationY = 3.dp.toPx()
@@ -1317,6 +1318,7 @@ fun NextBottomRail(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
+                        modifier = Modifier.padding(bottom = navBarBottom),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(iconGap, Alignment.CenterVertically),
                     ) {
