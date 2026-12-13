@@ -1,6 +1,10 @@
 package dev.anilbeesetti.nextplayer.core.ui.components
 
+import android.provider.Settings
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -41,3 +45,18 @@ fun bottomNavHeightDp(winWidthDp: Int, winHeightDp: Int): Dp {
  */
 @Suppress("UNUSED_PARAMETER")
 fun bottomNavInsetDp(winHeightDp: Int): Dp = 0.dp
+
+@Composable
+fun rememberAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val scale = runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        }.getOrDefault(1f)
+        scale > 0f
+    }
+}

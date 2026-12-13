@@ -20,6 +20,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -600,6 +601,23 @@ private fun CrateRuler(
     val accentColor = LocalAppAccent.current.color
     val inactiveColor = Color(0xFF4A4231)
     val density = LocalDensity.current.density
+    val animationsEnabled = rememberAnimationsEnabled()
+    val tickProgress = remember(totalFolders) {
+        val initIdx = posProvider().roundToInt().coerceIn(0, maxIndex)
+        FloatArray(totalFolders) { if (it == initIdx) 1f else 0f }
+    }
+    var lastDrawNanos by remember { mutableLongStateOf(0L) }
+    var isTickAnimating by remember { mutableStateOf(false) }
+    val drawClock = remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(isTickAnimating, animationsEnabled) {
+        if (!isTickAnimating || !animationsEnabled) return@LaunchedEffect
+        while (isTickAnimating) {
+            withFrameNanos { frameNanos ->
+                drawClock.longValue = frameNanos
+            }
+        }
+    }
 
     Canvas(
         modifier = modifier
@@ -634,6 +652,11 @@ private fun CrateRuler(
                 }
             },
     ) {
+        val frameNow = drawClock.longValue
+        val nowNanos = if (frameNow != 0L) frameNow else System.nanoTime()
+        val dtMs = if (lastDrawNanos == 0L) 16f else ((nowNanos - lastDrawNanos) / 1_000_000f).coerceIn(1f, 50f)
+        lastDrawNanos = nowNanos
+
         val step = stepDp * density
         val y0 = tickPaddingDp * density
         val activeIndex = posProvider().roundToInt().coerceIn(0, maxIndex)
@@ -643,16 +666,30 @@ private fun CrateRuler(
         val activeW = 15.dp.toPx()
         val inactiveW = 7.dp.toPx()
 
+        var needsMoreFrames = false
         for (i in 0 until totalFolders) {
-            val isOn = i == activeIndex
-            val w = if (isOn) activeW else inactiveW
+            val target = if (i == activeIndex) 1f else 0f
+            if (!animationsEnabled) {
+                tickProgress[i] = target
+            } else {
+                val cur = tickProgress[i]
+                if (cur != target) {
+                    val delta = dtMs / 150f
+                    tickProgress[i] = if (cur < target) minOf(target, cur + delta) else maxOf(target, cur - delta)
+                    if (tickProgress[i] != target) needsMoreFrames = true
+                }
+            }
+            val p = tickProgress[i]
+            val w = inactiveW + (activeW - inactiveW) * p
+            val color = androidx.compose.ui.graphics.lerp(inactiveColor, accentColor, p)
             val tickSlot = totalFolders - 1 - i
             drawRoundRect(
-                color = if (isOn) accentColor else inactiveColor,
+                color = color,
                 topLeft = Offset(rightEdge - w, y0 + step * tickSlot - tickH / 2f),
                 size = Size(w, tickH),
                 cornerRadius = r,
             )
         }
+        isTickAnimating = needsMoreFrames
     }
 }

@@ -66,3 +66,17 @@ where `compact = H < 520dp`.
 | Active tab shadows | `0 -3px 0 #8D7F58`, `0 -6px 14px rgba(0,0,0,.45)` | -3.0 | -3.0 | -3.0 |
 | Inactive tab highlight & shadows | `inset 0 1px 0 rgba(217,203,166,.14)`, `0 -2px 0 #120F09`, `0 -5px 10px rgba(0,0,0,.4)` | -2.0 | -2.0 | -2.0 |
 | Press transform | `translateY(3px) scale(.96)` | 3.0 / 0.96 | 3.0 / 0.96 | 3.0 / 0.96 |
+
+## Nav Motion & Small Transitions
+
+| Element | CSS Formula (`views3.html`) | Value |
+| :--- | :--- | :--- |
+| Bottom nav tab height transition (`#bnav u`) | `height .55s cubic-bezier(.3,1.9,.5,1)` | 550ms, `CubicBezierEasing(0.3f, 1.9f, 0.5f, 1f)` |
+| Rail tab stick-out transition (`#rail u`) | `margin-right .55s cubic-bezier(.3,1.9,.5,1)` | 550ms, `CubicBezierEasing(0.3f, 1.9f, 0.5f, 1f)` |
+| Tab background / color / transform transition | `background-color .18s, color .18s, transform .18s` | 180ms |
+| Tab box-shadow transition | `box-shadow .35s` | 350ms |
+| Tab icon bounce (`@keyframes tabpop`) | `.55s cubic-bezier(.3,1.6,.5,1)`: `0%` `translateY(8px) scale(.7)`, `60%` `translateY(-3px) scale(1.18)`, `100%` `none` | 550ms, `CubicBezierEasing(0.3f, 1.6f, 0.5f, 1f)` |
+| Bottom nav press transform (`#bnav u.prs`) | `translateY(3px) scale(.96)` | 3dp / 0.96 (180ms) |
+| Rail press transform (`#rail u.prs`) | `translateX(-3px) scale(.97)` | -3dp / 0.97 (180ms) |
+| Ruler tick transition (`#ruler i`) | `width .15s, background .15s` | 150ms |
+| Reduced motion (`prefers-reduced-motion: reduce`) | `transition: none; animation: none` | Instant when `ANIMATOR_DURATION_SCALE == 0` |

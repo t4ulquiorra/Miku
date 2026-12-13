@@ -15,11 +15,14 @@ import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateBounds
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,11 +69,13 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -132,7 +137,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -163,6 +171,8 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkDim
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkMuted
 import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.components.crateScaleFactor
+import dev.anilbeesetti.nextplayer.core.ui.components.rememberAnimationsEnabled
+import kotlinx.coroutines.launch
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypePaper0
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeSurface
@@ -685,6 +695,9 @@ internal fun rememberSoftHaptic(): () -> Unit {
     }
 }
 
+private val TabSpringEasing = CubicBezierEasing(0.3f, 1.9f, 0.5f, 1f)
+private val TabPopEasing = CubicBezierEasing(0.3f, 1.6f, 0.5f, 1f)
+
 private val RailInactiveBg = Color(0xFF2B2518)
 private val RailInactiveInk = Color(0xFFA39A82)
 private val RailInactiveHighlight = Color(0x24D9CBA6) // rgba(217,203,166,.14)
@@ -702,6 +715,7 @@ fun NextNavigationRail(
     val config = LocalConfiguration.current
     val compact = config.screenHeightDp < 520
     val sc = crateScaleFactor(config.screenWidthDp, config.screenHeightDp)
+    val animationsEnabled = rememberAnimationsEnabled()
     val performSoftHaptic = rememberSoftHaptic()
     val density = LocalDensity.current
 
@@ -756,31 +770,96 @@ fun NextNavigationRail(
                 ) {
                     destinations.forEachIndexed { index, destination ->
                         val isSelected = index == selectedIndex
-                        val tabWidth = (if (isSelected) railWidth + stickOut else railWidth).coerceAtLeast(48.dp)
-                        val tabWidthPx = with(density) { tabWidth.roundToPx() }
+                        val fullTabWidth = (railWidth + stickOut).coerceAtLeast(48.dp)
+                        val fullTabWidthPx = with(density) { fullTabWidth.roundToPx() }
                         val railWidthPx = with(density) { railWidth.roundToPx() }
+                        val stickOutPx = with(density) { stickOut.toPx() }
                         val tabShape = RoundedCornerShape(topEnd = cornerR, bottomEnd = cornerR)
                         val interactionSource = remember { MutableInteractionSource() }
                         val isPressed by interactionSource.collectIsPressedAsState()
                         val tabContentDesc = stringResource(destination.labelRes)
 
+                        val activeProgress = animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0f,
+                            animationSpec = if (animationsEnabled) tween(550, easing = TabSpringEasing) else snap(),
+                            label = "rail_tab_spring",
+                        )
+                        val colorProgress = animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0f,
+                            animationSpec = if (animationsEnabled) tween(180) else snap(),
+                            label = "rail_tab_color",
+                        )
+                        val shadowProgress = animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0f,
+                            animationSpec = if (animationsEnabled) tween(350) else snap(),
+                            label = "rail_tab_shadow",
+                        )
+                        val pressProgress = animateFloatAsState(
+                            targetValue = if (isPressed) 1f else 0f,
+                            animationSpec = if (animationsEnabled) tween(180) else snap(),
+                            label = "rail_tab_press",
+                        )
+                        val popY = remember { Animatable(0f) }
+                        val popScale = remember { Animatable(1f) }
+                        var prevSelected by remember { mutableStateOf(isSelected) }
+                        LaunchedEffect(isSelected, animationsEnabled) {
+                            if (isSelected && !prevSelected && animationsEnabled) {
+                                launch {
+                                    popY.snapTo(8f)
+                                    popY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = keyframes {
+                                            durationMillis = 550
+                                            8f at 0 using TabPopEasing
+                                            -3f at 330 using TabPopEasing
+                                            0f at 550
+                                        },
+                                    )
+                                }
+                                launch {
+                                    popScale.snapTo(0.7f)
+                                    popScale.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = keyframes {
+                                            durationMillis = 550
+                                            0.7f at 0 using TabPopEasing
+                                            1.18f at 330 using TabPopEasing
+                                            1f at 550
+                                        },
+                                    )
+                                }
+                            } else if (!isSelected || !animationsEnabled) {
+                                popY.snapTo(0f)
+                                popScale.snapTo(1f)
+                            }
+                            prevSelected = isSelected
+                        }
+
                         Box(
                             modifier = Modifier
                                 .height(availPerTab)
                                 .widthIn(min = 48.dp)
+                                .zIndex(if (isSelected) 2f else 1f)
                                 .layout { measurable, constraints ->
                                     val placeable = measurable.measure(
-                                        constraints.copy(minWidth = tabWidthPx, maxWidth = tabWidthPx),
+                                        constraints.copy(minWidth = fullTabWidthPx, maxWidth = fullTabWidthPx),
                                     )
                                     layout(railWidthPx, placeable.height) {
                                         placeable.placeRelative(0, 0)
                                     }
                                 }
                                 .graphicsLayer {
-                                    if (isPressed) {
-                                        translationX = -3.dp.toPx()
-                                        scaleX = 0.97f
-                                        scaleY = 0.97f
+                                    val stickShift = stickOutPx * (1f - activeProgress.value)
+                                    val pressShift = -3.dp.toPx() * pressProgress.value
+                                    translationX = -stickShift + pressShift
+                                    val ps = lerp(1f, 0.97f, pressProgress.value)
+                                    scaleX = ps
+                                    scaleY = ps
+                                }
+                                .drawWithContent {
+                                    val clipLeft = (stickOutPx * (1f - activeProgress.value)).coerceAtLeast(0f)
+                                    clipRect(left = clipLeft) {
+                                        this@drawWithContent.drawContent()
                                     }
                                 }
                                 .drawWithCache {
@@ -788,69 +867,59 @@ fun NextNavigationRail(
                                     val w = size.width
                                     val h = size.height
                                     val edgePx = 3.dp.toPx()
-                                    val activeBmp = if (isSelected) {
-                                        RailPaperCache.renderActiveTab(
-                                            widthPx = w.toInt().coerceAtLeast(1),
-                                            heightPx = h.toInt().coerceAtLeast(1),
-                                            radiusPx = rPx,
-                                            density = density.density,
+                                    val activeBmp = RailPaperCache.renderActiveTab(
+                                        widthPx = w.toInt().coerceAtLeast(1),
+                                        heightPx = h.toInt().coerceAtLeast(1),
+                                        radiusPx = rPx,
+                                        density = density.density,
+                                    )
+                                    val tabPath = Path().apply {
+                                        addRoundRect(
+                                            RoundRect(
+                                                left = 0f,
+                                                top = 0f,
+                                                right = w,
+                                                bottom = h,
+                                                topRightCornerRadius = CornerRadius(rPx, rPx),
+                                                bottomRightCornerRadius = CornerRadius(rPx, rPx),
+                                            ),
                                         )
-                                    } else {
-                                        null
                                     }
                                     onDrawBehind {
-                                        if (isSelected) {
-                                            // Drop shadow: 6px 4px 14px rgba(0,0,0,.50)
-                                            drawRoundRect(
-                                                color = Color.Black.copy(alpha = 0.28f),
-                                                topLeft = Offset(6.dp.toPx(), 4.dp.toPx()),
-                                                size = Size(w, h),
-                                                cornerRadius = CornerRadius(rPx, rPx),
-                                            )
-                                            // 3px 0 0 #8D7F58
-                                            drawRoundRect(
-                                                color = RailActiveEdgeShadow,
-                                                topLeft = Offset(edgePx, 0f),
-                                                size = Size(w, h),
-                                                cornerRadius = CornerRadius(rPx, rPx),
-                                            )
-                                            if (activeBmp != null) {
-                                                drawImage(activeBmp)
-                                            }
-                                        } else {
-                                            // Drop shadow: 5px 6px 12px rgba(0,0,0,.45)
-                                            drawRoundRect(
-                                                color = Color.Black.copy(alpha = 0.25f),
-                                                topLeft = Offset(5.dp.toPx(), 6.dp.toPx()),
-                                                size = Size(w, h),
-                                                cornerRadius = CornerRadius(rPx, rPx),
-                                            )
-                                            // 3px 0 0 #120F09
-                                            drawRoundRect(
-                                                color = RailInactiveEdgeShadow,
-                                                topLeft = Offset(edgePx, 0f),
-                                                size = Size(w, h),
-                                                cornerRadius = CornerRadius(rPx, rPx),
-                                            )
-                                        }
-                                    }
-                                }
-                                .clip(tabShape)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier
-                                    } else {
-                                        Modifier
-                                            .background(RailInactiveBg)
-                                            .drawBehind {
+                                        val sp = shadowProgress.value.coerceIn(0f, 1f)
+                                        val cp = colorProgress.value.coerceIn(0f, 1f)
+                                        // Soft drop shadow interpolated between inactive and active
+                                        val shadowOffX = lerp(5.dp.toPx(), 6.dp.toPx(), sp)
+                                        val shadowOffY = lerp(6.dp.toPx(), 4.dp.toPx(), sp)
+                                        val shadowAlpha = lerp(0.25f, 0.28f, sp)
+                                        drawRoundRect(
+                                            color = Color.Black.copy(alpha = shadowAlpha),
+                                            topLeft = Offset(shadowOffX, shadowOffY),
+                                            size = Size(w, h),
+                                            cornerRadius = CornerRadius(rPx, rPx),
+                                        )
+                                        // 3px right edge shadow (#120F09 -> #8D7F58)
+                                        drawRoundRect(
+                                            color = lerp(RailInactiveEdgeShadow, RailActiveEdgeShadow, sp),
+                                            topLeft = Offset(edgePx, 0f),
+                                            size = Size(w, h),
+                                            cornerRadius = CornerRadius(rPx, rPx),
+                                        )
+                                        if (cp < 1f) {
+                                            drawPath(path = tabPath, color = RailInactiveBg)
+                                            clipPath(tabPath) {
                                                 drawRect(
                                                     color = RailInactiveHighlight,
                                                     topLeft = Offset.Zero,
-                                                    size = Size(size.width, 1.dp.toPx()),
+                                                    size = Size(w, 1.dp.toPx()),
                                                 )
                                             }
-                                    },
-                                )
+                                        }
+                                        if (cp > 0f) {
+                                            drawImage(activeBmp, alpha = cp)
+                                        }
+                                    }
+                                }
                                 .semantics { contentDescription = tabContentDesc }
                                 .selectable(
                                     selected = isSelected,
@@ -865,18 +934,28 @@ fun NextNavigationRail(
                                 .tvFocusRing(shape = tabShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val fg = if (isSelected) PrototypeInkPaper else RailInactiveInk
+                            val cp = colorProgress.value.coerceIn(0f, 1f)
+                            val fg = lerp(RailInactiveInk, PrototypeInkPaper, cp)
+                            val iconAlpha = lerp(0.70f, 1f, cp)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy((8f * sc).dp, Alignment.CenterVertically),
                             ) {
                                 if (!compact) {
-                                    RailTabIcon(
-                                        destination = destination,
-                                        tint = if (isSelected) fg else fg.copy(alpha = 0.70f),
-                                        size = iconSize,
-                                        strokeWidth = iconStroke,
-                                    )
+                                    Box(
+                                        modifier = Modifier.graphicsLayer {
+                                            translationY = popY.value.dp.toPx()
+                                            scaleX = popScale.value
+                                            scaleY = popScale.value
+                                        },
+                                    ) {
+                                        RailTabIcon(
+                                            destination = destination,
+                                            tint = fg.copy(alpha = iconAlpha),
+                                            size = iconSize,
+                                            strokeWidth = iconStroke,
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = destination.railLabel,
@@ -1183,6 +1262,7 @@ fun NextBottomRail(
     val sc = crateScaleFactor(config.screenWidthDp, config.screenHeightDp)
     val navH = bottomNavHeightDp(config.screenWidthDp, config.screenHeightDp)
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val animationsEnabled = rememberAnimationsEnabled()
     val destinations = state.destinations
     val selectedIndex = state.selectedIndex.coerceIn(0, destinations.lastIndex)
     val performSoftHaptic = rememberSoftHaptic()
@@ -1192,6 +1272,8 @@ fun NextBottomRail(
     val tabGap = (6f * sc).dp
     val inactiveH = (50f * sc).dp
     val activeH = (64f * sc).dp
+    val riseDp = activeH - inactiveH
+    val risePx = with(density) { riseDp.toPx() }
     val cornerR = (12f * sc).dp
     val iconSize = (19f * sc).dp
     val iconStroke = (1.7f * sc).dp
@@ -1211,24 +1293,89 @@ fun NextBottomRail(
         ) {
             destinations.forEachIndexed { index, destination ->
                 val isSelected = index == selectedIndex
-                val contentH = (if (isSelected) activeH else inactiveH).coerceAtLeast(48.dp)
-                val tabH = contentH + navBarBottom
+                val activeTabH = activeH.coerceAtLeast(48.dp) + navBarBottom
                 val tabShape = RoundedCornerShape(topStart = cornerR, topEnd = cornerR)
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
                 val tabContentDesc = stringResource(destination.labelRes)
-                val fg = if (isSelected) PrototypeInkPaper else RailInactiveInk
+
+                val activeProgress = animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = if (animationsEnabled) tween(550, easing = TabSpringEasing) else snap(),
+                    label = "bnav_tab_spring",
+                )
+                val colorProgress = animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = if (animationsEnabled) tween(180) else snap(),
+                    label = "bnav_tab_color",
+                )
+                val shadowProgress = animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = if (animationsEnabled) tween(350) else snap(),
+                    label = "bnav_tab_shadow",
+                )
+                val pressProgress = animateFloatAsState(
+                    targetValue = if (isPressed) 1f else 0f,
+                    animationSpec = if (animationsEnabled) tween(180) else snap(),
+                    label = "bnav_tab_press",
+                )
+                val popY = remember { Animatable(0f) }
+                val popScale = remember { Animatable(1f) }
+                var prevSelected by remember { mutableStateOf(isSelected) }
+                LaunchedEffect(isSelected, animationsEnabled) {
+                    if (isSelected && !prevSelected && animationsEnabled) {
+                        launch {
+                            popY.snapTo(8f)
+                            popY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = keyframes {
+                                    durationMillis = 550
+                                    8f at 0 using TabPopEasing
+                                    -3f at 330 using TabPopEasing
+                                    0f at 550
+                                },
+                            )
+                        }
+                        launch {
+                            popScale.snapTo(0.7f)
+                            popScale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = keyframes {
+                                    durationMillis = 550
+                                    0.7f at 0 using TabPopEasing
+                                    1.18f at 330 using TabPopEasing
+                                    1f at 550
+                                },
+                            )
+                        }
+                    } else if (!isSelected || !animationsEnabled) {
+                        popY.snapTo(0f)
+                        popScale.snapTo(1f)
+                    }
+                    prevSelected = isSelected
+                }
+
+                val cp = colorProgress.value.coerceIn(0f, 1f)
+                val fg = lerp(RailInactiveInk, PrototypeInkPaper, cp)
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(tabH)
+                        .height(activeTabH)
                         .heightIn(min = 48.dp + navBarBottom)
+                        .zIndex(if (isSelected) 2f else 1f)
                         .graphicsLayer {
-                            if (isPressed) {
-                                translationY = 3.dp.toPx()
-                                scaleX = 0.96f
-                                scaleY = 0.96f
+                            val riseShift = risePx * (1f - activeProgress.value)
+                            val pressShift = 3.dp.toPx() * pressProgress.value
+                            translationY = riseShift + pressShift
+                            val ps = lerp(1f, 0.96f, pressProgress.value)
+                            scaleX = ps
+                            scaleY = ps
+                        }
+                        .drawWithContent {
+                            val clipBottom = size.height - (risePx * (1f - activeProgress.value)).coerceAtLeast(0f)
+                            clipRect(bottom = clipBottom) {
+                                this@drawWithContent.drawContent()
                             }
                         }
                         .drawWithCache {
@@ -1247,48 +1394,29 @@ fun NextBottomRail(
                                     ),
                                 )
                             }
-                            val activeBmp = if (isSelected) {
-                                RailPaperCache.renderActiveTab(
-                                    widthPx = w.toInt().coerceAtLeast(1),
-                                    heightPx = h.toInt().coerceAtLeast(1),
-                                    radiusPx = rPx,
-                                    density = density.density,
-                                    topCornersOnly = true,
-                                )
-                            } else {
-                                null
-                            }
+                            val activeBmp = RailPaperCache.renderActiveTab(
+                                widthPx = w.toInt().coerceAtLeast(1),
+                                heightPx = h.toInt().coerceAtLeast(1),
+                                radiusPx = rPx,
+                                density = density.density,
+                                topCornersOnly = true,
+                            )
                             onDrawBehind {
-                                if (isSelected) {
-                                    // Soft upward drop shadow: 0 -6px 14px rgba(0,0,0,.45)
-                                    translate(left = 0f, top = -6.dp.toPx()) {
-                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.16f))
-                                    }
-                                    translate(left = 0f, top = -4.dp.toPx()) {
-                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.22f))
-                                    }
-                                    // 0 -3px 0 #8D7F58
-                                    translate(left = 0f, top = -3.dp.toPx()) {
-                                        drawPath(path = tabPath, color = RailActiveEdgeShadow)
-                                    }
-                                    if (activeBmp != null) {
-                                        drawImage(activeBmp)
-                                    }
-                                } else {
-                                    // Soft upward drop shadow: 0 -5px 10px rgba(0,0,0,.4)
-                                    translate(left = 0f, top = -5.dp.toPx()) {
-                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.14f))
-                                    }
-                                    translate(left = 0f, top = -3.dp.toPx()) {
-                                        drawPath(path = tabPath, color = Color.Black.copy(alpha = 0.20f))
-                                    }
-                                    // 0 -2px 0 #120F09
-                                    translate(left = 0f, top = -2.dp.toPx()) {
-                                        drawPath(path = tabPath, color = RailInactiveEdgeShadow)
-                                    }
-                                    // Fill #2B2518
+                                val sp = shadowProgress.value.coerceIn(0f, 1f)
+                                val cProg = colorProgress.value.coerceIn(0f, 1f)
+                                // Upward drop shadow interpolated between inactive (0 -5 10 .4) and active (0 -6 14 .45)
+                                translate(left = 0f, top = lerp(-5.dp.toPx(), -6.dp.toPx(), sp)) {
+                                    drawPath(path = tabPath, color = Color.Black.copy(alpha = lerp(0.14f, 0.16f, sp)))
+                                }
+                                translate(left = 0f, top = lerp(-3.dp.toPx(), -4.dp.toPx(), sp)) {
+                                    drawPath(path = tabPath, color = Color.Black.copy(alpha = lerp(0.20f, 0.22f, sp)))
+                                }
+                                // Top edge shadow: 0 -2px 0 #120F09 -> 0 -3px 0 #8D7F58
+                                translate(left = 0f, top = lerp(-2.dp.toPx(), -3.dp.toPx(), sp)) {
+                                    drawPath(path = tabPath, color = lerp(RailInactiveEdgeShadow, RailActiveEdgeShadow, sp))
+                                }
+                                if (cProg < 1f) {
                                     drawPath(path = tabPath, color = RailInactiveBg)
-                                    // inset 0 1px 0 rgba(217,203,166,.14)
                                     clipPath(tabPath) {
                                         drawRoundRect(
                                             color = RailInactiveHighlight,
@@ -1298,6 +1426,9 @@ fun NextBottomRail(
                                             style = Stroke(width = 1.dp.toPx()),
                                         )
                                     }
+                                }
+                                if (cProg > 0f) {
+                                    drawImage(activeBmp, alpha = cProg)
                                 }
                             }
                         }
@@ -1322,12 +1453,20 @@ fun NextBottomRail(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(iconGap, Alignment.CenterVertically),
                     ) {
-                        RailTabIcon(
-                            destination = destination,
-                            tint = fg,
-                            size = iconSize,
-                            strokeWidth = iconStroke,
-                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                translationY = popY.value.dp.toPx()
+                                scaleX = popScale.value
+                                scaleY = popScale.value
+                            },
+                        ) {
+                            RailTabIcon(
+                                destination = destination,
+                                tint = fg,
+                                size = iconSize,
+                                strokeWidth = iconStroke,
+                            )
+                        }
                         Text(
                             text = destination.railLabel,
                             style = TextStyle(
