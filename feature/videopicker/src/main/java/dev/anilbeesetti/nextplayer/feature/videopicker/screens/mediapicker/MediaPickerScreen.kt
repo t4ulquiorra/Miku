@@ -233,7 +233,6 @@ internal fun MediaPickerScreenContent(
         (state.mediaDataState as? DataState.Success)?.value?.run { folders.size + videos.size } ?: 0
 
     Scaffold(
-        containerColor = Color.Transparent,
         topBar = {
             if (state.folderName == null && !selectionManager.isInSelectionMode) {
                 CrateHomeTopBar(
@@ -421,13 +420,12 @@ internal fun MediaPickerScreenContent(
                 }
             }
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = Color.Transparent,
     ) { scaffoldPadding ->
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(scaffoldPadding.copy(bottom = 0.dp))
-                .background(MaterialTheme.colorScheme.background),
+                .padding(scaffoldPadding.copy(bottom = 0.dp)),
         ) {
             if (!permissionState.status.isGranted) {
                 PermissionMissingView(
