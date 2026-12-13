@@ -112,6 +112,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelBottomBarVisib
 import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelFab
 import dev.anilbeesetti.nextplayer.core.ui.components.CancelButton
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
 import dev.anilbeesetti.nextplayer.core.ui.components.NextOutlinedTextField
 import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
@@ -173,6 +174,7 @@ internal fun MediaPickerScreenContent(
     val hasMedia = (state.mediaDataState as? DataState.Success)?.value
         ?.let { it.folders.isNotEmpty() || it.videos.isNotEmpty() } == true
     val navigationBottomPadding = LocalNavigationBottomPadding.current
+    val railPadding = if (state.folderName == null) LocalNavigationRailPadding.current else 0.dp
 
     // Re-enter the content region so its previously focused item is restored.
     val topBarDownModifier = if (isTv && hasMedia) {
@@ -247,6 +249,7 @@ internal fun MediaPickerScreenContent(
                 )
             } else {
                 NextTopAppBar(
+                    modifier = Modifier.padding(start = railPadding),
                 title = {
                     val titleText = (state.folderName ?: stringResource(R.string.app_name))
                         .takeIf { !selectionManager.isInSelectionMode } ?: ""
@@ -425,6 +428,7 @@ internal fun MediaPickerScreenContent(
         Box(
             Modifier
                 .fillMaxSize()
+                .padding(start = railPadding)
                 .padding(scaffoldPadding.copy(bottom = 0.dp)),
         ) {
             if (!permissionState.status.isGranted) {

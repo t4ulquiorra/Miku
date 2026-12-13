@@ -657,6 +657,7 @@ fun NextNavigationRail(
     state: TopLevelNavState,
     modifier: Modifier = Modifier,
     railWidth: Dp = 96.dp,
+    topBarHeight: Dp = 0.dp,
     onSettingsClick: () -> Unit = { state.currentStack.navigateToSettings() },
 ) {
     val isCompact = railWidth < 80.dp
@@ -678,6 +679,7 @@ fun NextNavigationRail(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .padding(top = topBarHeight)
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

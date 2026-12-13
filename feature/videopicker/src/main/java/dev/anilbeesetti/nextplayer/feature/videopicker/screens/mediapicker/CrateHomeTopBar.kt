@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.model.Video
+import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesque
 import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
 import dev.anilbeesetti.nextplayer.core.ui.theme.LocalAppAccent
@@ -181,7 +182,7 @@ fun CrateHomeTopBar(
     }
     val baseH = if (compact) 50 else (71f * sc).roundToInt()
     val xtra = (22f * (if (compact) 0.8f else sc)).roundToInt()
-    val barHeight = (baseH + xtra).dp
+    val barHeight = crateTopBarHeightDp(winW, winH)
     val density = LocalDensity.current
 
     Box(
@@ -191,8 +192,7 @@ fun CrateHomeTopBar(
                 WindowInsets.statusBars
                     .union(WindowInsets.displayCutout)
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            )
-            .padding(horizontal = 8.dp),
+            ),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -208,15 +208,15 @@ fun CrateHomeTopBar(
                 },
         ) {
             val isNarrowBar = maxWidth <= 380.dp
-            val padStart = if (compact) 14.dp else (16f * sc).dp
-            val padEnd = if (compact) 4.dp else (6f * sc).dp
+            val padStart = (if (compact) 14f else 16f * sc).dp + 8.dp
+            val padEnd = (if (compact) 4f else 6f * sc).dp + 8.dp
             val padBottom = if (compact) (6 + xtra).dp else (9f * sc + xtra).dp
             val gap = if (compact) 8.dp else 12.dp
             val gapPx = with(density) { gap.roundToPx() }
             val maxTicketWidthPx = with(density) { (if (compact) 270.dp else 330.dp).roundToPx() }
             val ticketChromeWidthPx = with(density) { (if (compact) 66.dp else 76.dp).roundToPx() }
             val minTicketTitleWidthPx = with(density) { 120.dp.roundToPx() }
-            val minBarWidthForTicketPx = with(density) { (360.dp - (16.dp + padStart + padEnd)).roundToPx() }
+            val minBarWidthForTicketPx = with(density) { (360.dp - (padStart + padEnd)).roundToPx() }
             val hasSubtitle = !compact && folderCount != null
 
             SubcomposeLayout(

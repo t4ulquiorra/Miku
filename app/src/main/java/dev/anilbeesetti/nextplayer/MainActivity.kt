@@ -61,6 +61,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -72,6 +73,8 @@ import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
 import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.components.DeskBackground
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
+import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisibleSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelFabSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
@@ -213,15 +216,23 @@ class MainActivity : FragmentActivity() {
                         val railPadding = layoutPaddingValues.calculateStartPadding(
                             LocalLayoutDirection.current,
                         )
+                        val mediaRootContentKey = remember {
+                            NavEntry(key = TopLevelDestination.MEDIA.route) {}.contentKey
+                        }
                         val navigationInsetsDecorator = remember(
                             navState,
                             railPadding,
+                            mediaRootContentKey,
                         ) {
                             NavEntryDecorator<NavKey> { entry ->
+                                val isTopLevel = navState.topLevelContentKeys.contains(entry.contentKey)
+                                val isMediaRoot = entry.contentKey == mediaRootContentKey ||
+                                    entry.contentKey == TopLevelDestination.MEDIA.route
                                 // Reserve rail space per entry without resizing the animated display.
+                                // Media root handles rail padding on its body so CrateHomeTopBar spans full width.
                                 Box(
                                     navState.navigationTransitionModifier(entry).thenIf(
-                                        navState.topLevelContentKeys.contains(entry.contentKey),
+                                        isTopLevel && !isMediaRoot,
                                     ) {
                                         padding(start = railPadding)
                                             .consumeWindowInsets(
@@ -236,6 +247,7 @@ class MainActivity : FragmentActivity() {
                         CompositionLocalProvider(
                             LocalNavigationBottomPadding provides
                                 layoutPaddingValues.calculateBottomPadding(),
+                            LocalNavigationRailPadding provides railPadding,
                             LocalTopLevelBottomBarVisibleSetter provides
                                 { showTopLevelBottomBar = it },
                             LocalTopLevelFabSetter provides { key, state ->
@@ -299,6 +311,10 @@ fun NavigationLayout(
             true
     val navVisible = showNavigation && showBottomBar
     val railWidth = 96.dp
+    val topBarHeight = crateTopBarHeightDp(
+        winWidthDp = configuration.screenWidthDp,
+        winHeightDp = configuration.screenHeightDp,
+    )
     val selectedFabState = state.destinations[state.selectedIndex].fabKey?.let(
         block = fabStates::get,
     )
@@ -307,6 +323,21 @@ fun NavigationLayout(
 
     Box(modifier = Modifier.fillMaxSize()) {
         DeskBackground(modifier = Modifier.fillMaxSize())
+
+        AnimatedVisibility(
+            visible = navVisible && useNavRail,
+            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
+            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
+            NextNavigationRail(
+                state = state,
+                railWidth = railWidth,
+                topBarHeight = topBarHeight,
+                onSettingsClick = { state.currentStack.navigateToSettings() },
+            )
+        }
+
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -330,19 +361,6 @@ fun NavigationLayout(
                     start = if (useNavRail && showBottomBar) railWidth else 0.dp,
                     bottom = if (!useNavRail && showBottomBar) 64.dp else 0.dp,
                 ),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = navVisible && useNavRail,
-            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
-            modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            NextNavigationRail(
-                state = state,
-                railWidth = railWidth,
-                onSettingsClick = { state.currentStack.navigateToSettings() },
             )
         }
 
