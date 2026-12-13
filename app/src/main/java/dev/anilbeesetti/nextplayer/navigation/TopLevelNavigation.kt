@@ -670,17 +670,6 @@ fun NextNavigationRail(
         modifier = modifier
             .width(railWidth)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.background)
-            .drawBehind {
-                val strokeWidth = 1.dp.toPx()
-                val x = size.width - strokeWidth / 2f
-                drawLine(
-                    color = PrototypeBorder,
-                    start = Offset(x, 0f),
-                    end = Offset(x, size.height),
-                    strokeWidth = strokeWidth,
-                )
-            }
             .windowInsetsPadding(
                 WindowInsets.displayCutout.only(WindowInsetsSides.Start + WindowInsetsSides.Top),
             ),
@@ -842,16 +831,6 @@ fun NextBottomRail(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .drawBehind {
-                val strokeWidth = 1.dp.toPx()
-                drawLine(
-                    color = PrototypeBorder,
-                    start = Offset(0f, strokeWidth / 2f),
-                    end = Offset(size.width, strokeWidth / 2f),
-                    strokeWidth = strokeWidth,
-                )
-            }
             .navigationBarsPadding(),
     ) {
         BoxWithConstraints(
