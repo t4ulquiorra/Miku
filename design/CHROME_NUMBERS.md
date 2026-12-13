@@ -32,6 +32,17 @@ where `compact = H < 520dp`.
 | SORT `"SORT"` label font | `9.5px * s`, `600`, tracking `0.16em` | 9.5 | 12.35 | 14.9 |
 | SORT value font | `10px * s`, `800`/`700`, tracking `0.14em` | 10.0 | 13.0 | 15.65 |
 
+## Inside-Folder Top Bar (`#tb.in`)
+
+| Element | CSS Formula (`views3.html`) | SC = 1.0 | SC = 1.3 | SC = 1.565 |
+| :--- | :--- | ---: | ---: | ---: |
+| Back key `#bk` left margin | `-12px * s` (no left dashed divider) | -12.0 | -15.6 | -18.8 |
+| Back key `#bk` visual width / height | `46px * s` (`40 * s` `<=380`) / `44px * s` (`40x36` compact) | 46.0 / 44.0 | 59.8 / 57.2 | 72.0 / 68.9 |
+| Back key `#bk` icon size / stroke | `21px * s` (`17` compact) / `1.8px * s` | 21.0 / 1.8 | 27.3 / 2.34 | 32.9 / 2.82 |
+| Folder title (`#tb.in h3`) | `24px * s` (`19` compact), `800`, `-0.6px * s`, `padding-bottom: 2px * s`, 1-line ellipsis, no dot | 24.0 / 2.0 | 31.2 / 2.6 | 37.6 / 3.13 |
+| Path subtitle (`#tb.in .ttl small`) | `9.5px * s` (`8` compact), `0.2em`, `#6B5E3E`, always shown, 1-line ellipsis | 9.5 | 12.35 | 14.9 |
+| Resume ticket (`#tb.in #tick`) | `display: none` | hidden | hidden | hidden |
+
 ## Left Rail (`#rail`, landscape `W >= 600dp`)
 
 | Element | CSS / JS Formula (`views3.html`) | SC = 1.0 | SC = 1.3 | SC = 1.565 |

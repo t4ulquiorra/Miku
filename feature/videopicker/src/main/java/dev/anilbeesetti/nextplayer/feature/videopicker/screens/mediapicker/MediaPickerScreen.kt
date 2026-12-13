@@ -234,7 +234,8 @@ internal fun MediaPickerScreenContent(
 
     Scaffold(
         topBar = {
-            if (state.folderName == null && !selectionManager.isInSelectionMode) {
+            if (!selectionManager.isInSelectionMode) {
+                val backContentDesc = stringResource(id = R.string.navigate_up)
                 CrateHomeTopBar(
                     folderCount = mediaHolder?.folders?.size,
                     recentlyPlayedVideo = state.recentlyPlayedVideo,
@@ -243,6 +244,14 @@ internal fun MediaPickerScreenContent(
                     onResumeClick = onFabClick,
                     onSearchClick = { onAction(MediaPickerAction.OnSearchClick) },
                     onQuickSettingsClick = { showQuickSettingsDialog = true },
+                    folderName = state.folderName,
+                    folderPath = state.folderPath,
+                    backContentDescription = backContentDesc,
+                    onBackClick = if (state.folderName != null) {
+                        { onAction(MediaPickerAction.OnNavigateUpClick) }
+                    } else {
+                        null
+                    },
                 )
             } else {
                 NextTopAppBar(

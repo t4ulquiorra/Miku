@@ -77,4 +77,33 @@ class CrateHomeTopBarTest {
             assertEquals("no-history @ ${w}dp (sc=$sc)", exp, decideForBar(w, fontScale = 1.0f, hasHistory = false, sc = sc))
         }
     }
+
+    @Test
+    fun insideFolderKeepsPathSubtitleAndHidesTicketAtAllWidths() {
+        val widths = listOf(360, 420, 540, 633, 740, 846, 1280)
+        for (w in widths) {
+            val sc = if (w >= 1280) 1.565f else if (w >= 740) 1.3f else 1.0f
+            val decision = resolveCrateTopBarLayout(
+                barWidthDp = w,
+                availableWidthPx = w,
+                titleWidthPx = 120,
+                subtitleWidthPx = 220,
+                hasHistory = true,
+                measureTicketWidthPx = (134f * sc).roundToInt(),
+                discTimeMinWidthPx = (96f * sc).roundToInt(),
+                keysNormalWidthPx = (95f * sc).roundToInt(),
+                keysTightWidthPx = (83f * sc).roundToInt(),
+                insideFolder = true,
+            )
+            assertEquals(
+                "inside-folder @ ${w}dp",
+                CrateTopBarLayoutDecision(
+                    showSubtitle = true,
+                    ticketMode = TopBarTicketMode.NONE,
+                    isTight = w <= 380,
+                ),
+                decision,
+            )
+        }
+    }
 }

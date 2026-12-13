@@ -81,6 +81,7 @@ import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.model.Sort
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
+import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
 import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesque
 import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
 import dev.anilbeesetti.nextplayer.core.ui.theme.LocalAppAccent
@@ -131,9 +132,18 @@ fun resolveCrateTopBarLayout(
     discTimeMinWidthPx: Int,
     keysNormalWidthPx: Int,
     keysTightWidthPx: Int,
+    insideFolder: Boolean = false,
 ): CrateTopBarLayoutDecision {
-    val allowSub = subtitleWidthPx > 0 && barWidthDp > 700
     val narrow380 = barWidthDp <= 380
+    if (insideFolder) {
+        return CrateTopBarLayoutDecision(
+            showSubtitle = subtitleWidthPx > 0,
+            ticketMode = TopBarTicketMode.NONE,
+            isTight = narrow380,
+        )
+    }
+
+    val allowSub = subtitleWidthPx > 0 && barWidthDp > 700
 
     if (!hasHistory) {
         val leftWithSub = if (allowSub) maxOf(titleWidthPx, subtitleWidthPx) else titleWidthPx
@@ -182,6 +192,10 @@ fun CrateHomeTopBar(
     modifier: Modifier = Modifier,
     sortBy: Sort.By = Sort.By.TITLE,
     sortOrder: Sort.Order = Sort.Order.ASCENDING,
+    folderName: String? = null,
+    folderPath: String? = null,
+    backContentDescription: String = "Navigate up",
+    onBackClick: (() -> Unit)? = null,
 ) {
     val config = LocalConfiguration.current
     val winW = config.screenWidthDp
@@ -195,6 +209,7 @@ fun CrateHomeTopBar(
     val xtra = (22f * (if (compact) 0.8f else sc)).roundToInt()
     val barHeight = crateTopBarHeightDp(winW, winH)
     val density = LocalDensity.current
+    val isInside = folderName != null
 
     Box(
         modifier = modifier
@@ -220,10 +235,11 @@ fun CrateHomeTopBar(
         ) {
             val barWidthDp = maxWidth.value.roundToInt()
             val isNarrow380 = barWidthDp <= 380
-            val padStart = (if (compact) 14f else 16f * sc).dp + 8.dp
+            val basePadStart = (if (compact) 14f else 16f * sc) + 8f
+            val padStart = (if (isInside) maxOf(0f, basePadStart - 12f * sc) else basePadStart).dp
             val padEnd = (if (compact) 4f else 6f * sc).dp + 8.dp
             val scallopPad = if (compact) 6.dp else (9f * sc).dp
-            val hasSubtitle = !compact && folderCount != null
+            val hasSubtitle = if (isInside) !folderPath.isNullOrEmpty() else (!compact && folderCount != null)
             val measureTicketWidthPx = with(density) { (134f * sc).dp.roundToPx() }
             val discTimeMinWidthPx = with(density) { (96f * sc).dp.roundToPx() }
 
@@ -238,53 +254,22 @@ fun CrateHomeTopBar(
                     val rowH = constraints.maxHeight
                     val loose = Constraints(maxHeight = rowH)
 
-                    val titleRightPad = (if (isNarrow380) 8f else 12f) * sc
-                    val titlePlaceable = subcompose("title") {
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy((3f * sc).dp),
-                            modifier = Modifier.padding(end = titleRightPad.dp),
-                        ) {
-                            Text(
-                                text = "Miku",
-                                fontFamily = BricolageGrotesque,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = ((if (compact) 19f else 24f) * sc).sp,
-                                lineHeight = ((if (compact) 19f else 24f) * sc).sp,
-                                letterSpacing = (-0.6f * sc).sp,
-                                color = PrototypeInkPaper,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = (4f * sc).dp)
-                                    .size((7f * sc).dp)
-                                    .clip(CircleShape)
-                                    .background(PrototypeStamp),
-                            )
-                        }
-                    }.single().measure(loose)
-
-                    val subtitlePlaceable = if (hasSubtitle) {
-                        subcompose("subtitle") {
-                            Text(
-                                text = "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}",
-                                fontFamily = JetBrainsMono,
-                                fontSize = ((if (compact) 8f else 9.5f) * sc).sp,
-                                letterSpacing = 0.2.em,
-                                color = StripSubtitleInk,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(
-                                    top = ((if (compact) 3f else 5f) * sc).dp,
-                                    end = titleRightPad.dp,
-                                ),
-                            )
+                    val backPlaceable = if (isInside && onBackClick != null) {
+                        subcompose("back") {
+                            HeaderKeyButton(
+                                compact = compact,
+                                isTight = isNarrow380,
+                                scale = sc,
+                                contentDescription = backContentDescription,
+                                onClick = onBackClick,
+                            ) { iconSize ->
+                                BackLineIcon(size = iconSize, scale = sc)
+                            }
                         }.single().measure(loose)
                     } else {
                         null
                     }
+                    val backW = backPlaceable?.width ?: 0
 
                     val keysNormalWidthPx = subcompose("keys_normal_measure") {
                         TopBarKeysRow(
@@ -306,16 +291,97 @@ fun CrateHomeTopBar(
                         )
                     }.single().measure(loose).width
 
+                    val titleRightPad = (if (isNarrow380) 8f else 12f) * sc
+                    val titleMaxW = if (isInside) {
+                        (availW - backW - (if (isNarrow380) keysTightWidthPx else keysNormalWidthPx))
+                            .coerceAtLeast(0)
+                    } else {
+                        Constraints.Infinity
+                    }
+                    val titleConstraints = Constraints(maxWidth = titleMaxW, maxHeight = rowH)
+
+                    val titlePlaceable = subcompose("title") {
+                        if (isInside) {
+                            Text(
+                                text = folderName.orEmpty(),
+                                fontFamily = BricolageGrotesque,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = ((if (compact) 19f else 24f) * sc).sp,
+                                lineHeight = ((if (compact) 19f else 24f) * sc).sp,
+                                letterSpacing = (-0.6f * sc).sp,
+                                color = PrototypeInkPaper,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    end = titleRightPad.dp,
+                                    bottom = (2f * sc).dp,
+                                ),
+                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy((3f * sc).dp),
+                                modifier = Modifier.padding(end = titleRightPad.dp),
+                            ) {
+                                Text(
+                                    text = "Miku",
+                                    fontFamily = BricolageGrotesque,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = ((if (compact) 19f else 24f) * sc).sp,
+                                    lineHeight = ((if (compact) 19f else 24f) * sc).sp,
+                                    letterSpacing = (-0.6f * sc).sp,
+                                    color = PrototypeInkPaper,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = (4f * sc).dp)
+                                        .size((7f * sc).dp)
+                                        .clip(CircleShape)
+                                        .background(PrototypeStamp),
+                                )
+                            }
+                        }
+                    }.single().measure(titleConstraints)
+
+                    val subtitlePlaceable = if (hasSubtitle) {
+                        val subText = if (isInside) {
+                            folderPath.orEmpty()
+                        } else {
+                            "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}"
+                        }
+                        subcompose("subtitle") {
+                            Text(
+                                text = subText,
+                                fontFamily = JetBrainsMono,
+                                fontSize = ((if (compact) 8f else 9.5f) * sc).sp,
+                                letterSpacing = 0.2.em,
+                                color = StripSubtitleInk,
+                                maxLines = 1,
+                                overflow = if (isInside) TextOverflow.Ellipsis else TextOverflow.Clip,
+                                softWrap = false,
+                                modifier = Modifier.padding(
+                                    top = ((if (compact) 3f else 5f) * sc).dp,
+                                    end = titleRightPad.dp,
+                                ),
+                            )
+                        }.single().measure(titleConstraints)
+                    } else {
+                        null
+                    }
+
                     val decision = resolveCrateTopBarLayout(
                         barWidthDp = barWidthDp,
-                        availableWidthPx = availW,
+                        availableWidthPx = (availW - backW).coerceAtLeast(0),
                         titleWidthPx = titlePlaceable.width,
                         subtitleWidthPx = subtitlePlaceable?.width ?: 0,
-                        hasHistory = recentlyPlayedVideo != null,
+                        hasHistory = !isInside && recentlyPlayedVideo != null,
                         measureTicketWidthPx = measureTicketWidthPx,
                         discTimeMinWidthPx = discTimeMinWidthPx,
                         keysNormalWidthPx = keysNormalWidthPx,
                         keysTightWidthPx = keysTightWidthPx,
+                        insideFolder = isInside,
                     )
 
                     val keysPlaceable = subcompose("keys_final") {
@@ -333,10 +399,10 @@ fun CrateHomeTopBar(
                     } else {
                         titlePlaceable.width
                     }
-                    val ticketAvailWidthPx = (availW - leftBlockW - keysPlaceable.width).coerceAtLeast(0)
+                    val ticketAvailWidthPx = (availW - backW - leftBlockW - keysPlaceable.width).coerceAtLeast(0)
 
                     val chosenTicket = when (decision.ticketMode) {
-                        TopBarTicketMode.FULL, TopBarTicketMode.DISC_TIME -> if (recentlyPlayedVideo != null) {
+                        TopBarTicketMode.FULL, TopBarTicketMode.DISC_TIME -> if (!isInside && recentlyPlayedVideo != null) {
                             subcompose("ticket_final") {
                                 FlatResumeTicket(
                                     video = recentlyPlayedVideo,
@@ -360,12 +426,17 @@ fun CrateHomeTopBar(
                     }
 
                     layout(availW, rowH) {
+                        if (backPlaceable != null) {
+                            val backY = ((rowH - backPlaceable.height) / 2).coerceAtLeast(0)
+                            backPlaceable.placeRelative(0, backY)
+                        }
+
                         val leftBlockH = titlePlaceable.height +
                             if (decision.showSubtitle && subtitlePlaceable != null) subtitlePlaceable.height else 0
                         val leftTop = ((rowH - leftBlockH) / 2).coerceAtLeast(0)
-                        titlePlaceable.placeRelative(0, leftTop)
+                        titlePlaceable.placeRelative(backW, leftTop)
                         if (decision.showSubtitle && subtitlePlaceable != null) {
-                            subtitlePlaceable.placeRelative(0, leftTop + titlePlaceable.height)
+                            subtitlePlaceable.placeRelative(backW, leftTop + titlePlaceable.height)
                         }
 
                         val keysX = (availW - keysPlaceable.width).coerceAtLeast(0)
@@ -374,7 +445,7 @@ fun CrateHomeTopBar(
 
                         if (chosenTicket != null) {
                             val ticketY = ((rowH - chosenTicket.height) / 2).coerceAtLeast(0)
-                            chosenTicket.placeRelative(leftBlockW, ticketY)
+                            chosenTicket.placeRelative(backW + leftBlockW, ticketY)
                         }
                     }
                 }
@@ -757,6 +828,7 @@ private fun HeaderKeyButton(
         modifier = Modifier
             .size(width = width, height = height)
             .background(if (pressed) StripKeyPressBg else Color.Transparent)
+            .tvFocusRing(shape = RoundedCornerShape((6f * scale).dp))
             .semantics { this.contentDescription = contentDescription }
             .clickable(
                 interactionSource = interactionSource,
@@ -765,6 +837,33 @@ private fun HeaderKeyButton(
             ),
     ) {
         content(iconSize)
+    }
+}
+
+@Composable
+private fun BackLineIcon(size: Dp, scale: Float) {
+    // Prototype SVG (views3.html:1000): <path d="M19 12H5M11 6l-6 6 6 6"/>
+    Canvas(modifier = Modifier.size(size)) {
+        val sx = this.size.width / 24f
+        val sy = this.size.height / 24f
+        val stroke = Stroke(
+            width = (1.8f * scale).dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        drawLine(
+            color = PrototypeInkPaper,
+            start = Offset(19f * sx, 12f * sy),
+            end = Offset(5f * sx, 12f * sy),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        val chevron = Path().apply {
+            moveTo(11f * sx, 6f * sy)
+            lineTo(5f * sx, 12f * sy)
+            lineTo(11f * sx, 18f * sy)
+        }
+        drawPath(path = chevron, color = PrototypeInkPaper, style = stroke)
     }
 }
 
