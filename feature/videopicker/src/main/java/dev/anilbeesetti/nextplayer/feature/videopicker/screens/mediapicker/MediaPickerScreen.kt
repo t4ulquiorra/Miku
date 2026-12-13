@@ -202,9 +202,8 @@ internal fun MediaPickerScreenContent(
     var showRenameActionFor: Video? by rememberSaveable { mutableStateOf(value = null) }
     var showDeleteVideosConfirmation by rememberSaveable { mutableStateOf(value = false) }
     var savedCrateFolderPath by rememberSaveable { mutableStateOf<String?>(value = null) }
-    var userPickedCrate by rememberSaveable { mutableStateOf<Boolean?>(value = null) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val showCrateView = userPickedCrate ?: isLandscape
+    val showCrateView = isLandscape
 
     val mediaHolder = (state.mediaDataState as? DataState.Success)?.value
     val onFabClick = {
@@ -240,14 +239,11 @@ internal fun MediaPickerScreenContent(
                 CrateHomeTopBar(
                     folderCount = mediaHolder?.folders?.size,
                     recentlyPlayedVideo = state.recentlyPlayedVideo,
-                    isCrateView = showCrateView,
-                    showViewSwitch = state.preferences.mediaViewMode == MediaViewMode.FOLDERS,
                     sortBy = state.preferences.sortBy,
                     sortOrder = state.preferences.sortOrder,
                     onResumeClick = onFabClick,
                     onSearchClick = { onAction(MediaPickerAction.OnSearchClick) },
                     onQuickSettingsClick = { showQuickSettingsDialog = true },
-                    onSelectCrateView = { userPickedCrate = it },
                 )
             } else {
                 NextTopAppBar(

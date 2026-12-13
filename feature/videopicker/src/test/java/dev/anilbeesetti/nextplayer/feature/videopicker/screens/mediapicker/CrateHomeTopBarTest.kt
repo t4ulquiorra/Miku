@@ -10,29 +10,34 @@ class CrateHomeTopBarTest {
         barWidthDp: Int,
         fontScale: Float,
         hasHistory: Boolean,
+        sc: Float = 1.0f,
     ): CrateTopBarLayoutDecision {
-        val avail = barWidthDp - 38 // padStart(24) + padEnd(14) at SC=1
+        val padStart = 16f * sc + 8f
+        val padEnd = 6f * sc + 8f
+        val avail = (barWidthDp - (padStart + padEnd)).roundToInt()
         val titleRightPad = if (barWidthDp <= 380) 8f else 12f
-        val titleW = ((68f + titleRightPad) * fontScale).roundToInt()
-        val subtitleW = ((165f + titleRightPad) * fontScale).roundToInt()
+        val titleW = ((68f + titleRightPad) * sc * fontScale).roundToInt()
+        val subtitleW = ((165f + titleRightPad) * sc * fontScale).roundToInt()
+        val keysNormalW = (95f * sc).roundToInt() // 2*(1.5 divider + 46 key)
+        val keysTightW = (83f * sc).roundToInt() // 2*(1.5 divider + 40 key)
         return resolveCrateTopBarLayout(
             barWidthDp = barWidthDp,
             availableWidthPx = avail,
             titleWidthPx = titleW,
             subtitleWidthPx = subtitleW,
             hasHistory = hasHistory,
-            measureTicketWidthPx = 134,
-            discTimeMinWidthPx = 96,
-            keysNormalWidthPx = 180,
-            keysTightWidthPx = 155,
+            measureTicketWidthPx = (134f * sc).roundToInt(),
+            discTimeMinWidthPx = (96f * sc).roundToInt(),
+            keysNormalWidthPx = keysNormalW,
+            keysTightWidthPx = keysTightW,
         )
     }
 
     @Test
     fun prototypeTopBarStatesMatchAtAllTargetWidthsAndFontScales() {
         val expected1x = mapOf(
-            360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.DISC_TIME, isTight = true),
-            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.DISC_TIME, isTight = false),
+            360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = true),
+            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = false),
             540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = false),
             633 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = false),
             740 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL, isTight = false),
@@ -40,12 +45,13 @@ class CrateHomeTopBarTest {
             1280 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL, isTight = false),
         )
         for ((w, exp) in expected1x) {
-            assertEquals("1.0x @ ${w}dp", exp, decideForBar(w, fontScale = 1.0f, hasHistory = true))
+            val sc = if (w >= 1280) 1.565f else if (w >= 740) 1.3f else 1.0f
+            assertEquals("1.0x @ ${w}dp (sc=$sc)", exp, decideForBar(w, fontScale = 1.0f, hasHistory = true, sc = sc))
         }
 
         val expected13x = mapOf(
             360 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.DISC_TIME, isTight = true),
-            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.DISC_TIME, isTight = false),
+            420 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = false),
             540 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = false),
             633 to CrateTopBarLayoutDecision(showSubtitle = false, ticketMode = TopBarTicketMode.FULL, isTight = false),
             740 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL, isTight = false),
@@ -53,7 +59,8 @@ class CrateHomeTopBarTest {
             1280 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.FULL, isTight = false),
         )
         for ((w, exp) in expected13x) {
-            assertEquals("1.3x @ ${w}dp", exp, decideForBar(w, fontScale = 1.3f, hasHistory = true))
+            val sc = if (w >= 1280) 1.565f else if (w >= 740) 1.3f else 1.0f
+            assertEquals("1.3x @ ${w}dp (sc=$sc)", exp, decideForBar(w, fontScale = 1.3f, hasHistory = true, sc = sc))
         }
 
         val expectedNoHistory = mapOf(
@@ -66,7 +73,8 @@ class CrateHomeTopBarTest {
             1280 to CrateTopBarLayoutDecision(showSubtitle = true, ticketMode = TopBarTicketMode.NONE, isTight = false),
         )
         for ((w, exp) in expectedNoHistory) {
-            assertEquals("no-history @ ${w}dp", exp, decideForBar(w, fontScale = 1.0f, hasHistory = false))
+            val sc = if (w >= 1280) 1.565f else if (w >= 740) 1.3f else 1.0f
+            assertEquals("no-history @ ${w}dp (sc=$sc)", exp, decideForBar(w, fontScale = 1.0f, hasHistory = false, sc = sc))
         }
     }
 }

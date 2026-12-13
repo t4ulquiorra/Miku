@@ -176,12 +176,9 @@ fun resolveCrateTopBarLayout(
 fun CrateHomeTopBar(
     folderCount: Int?,
     recentlyPlayedVideo: Video?,
-    isCrateView: Boolean,
-    showViewSwitch: Boolean,
     onResumeClick: () -> Unit,
     onSearchClick: () -> Unit,
     onQuickSettingsClick: () -> Unit,
-    onSelectCrateView: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     sortBy: Sort.By = Sort.By.TITLE,
     sortOrder: Sort.Order = Sort.Order.ASCENDING,
@@ -227,8 +224,8 @@ fun CrateHomeTopBar(
             val padEnd = (if (compact) 4f else 6f * sc).dp + 8.dp
             val scallopPad = if (compact) 6.dp else (9f * sc).dp
             val hasSubtitle = !compact && folderCount != null
-            val measureTicketWidthPx = with(density) { 134.dp.roundToPx() }
-            val discTimeMinWidthPx = with(density) { 96.dp.roundToPx() }
+            val measureTicketWidthPx = with(density) { (134f * sc).dp.roundToPx() }
+            val discTimeMinWidthPx = with(density) { (96f * sc).dp.roundToPx() }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 SubcomposeLayout(
@@ -241,28 +238,28 @@ fun CrateHomeTopBar(
                     val rowH = constraints.maxHeight
                     val loose = Constraints(maxHeight = rowH)
 
-                    val titleRightPad = if (isNarrow380) 8.dp else 12.dp
+                    val titleRightPad = (if (isNarrow380) 8f else 12f) * sc
                     val titlePlaceable = subcompose("title") {
                         Row(
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(end = titleRightPad),
+                            horizontalArrangement = Arrangement.spacedBy((3f * sc).dp),
+                            modifier = Modifier.padding(end = titleRightPad.dp),
                         ) {
                             Text(
                                 text = "Miku",
                                 fontFamily = BricolageGrotesque,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = if (compact) 19.sp else 24.sp,
-                                lineHeight = if (compact) 20.sp else 25.sp,
-                                letterSpacing = (-0.6).sp,
+                                fontSize = ((if (compact) 19f else 24f) * sc).sp,
+                                lineHeight = ((if (compact) 19f else 24f) * sc).sp,
+                                letterSpacing = (-0.6f * sc).sp,
                                 color = PrototypeInkPaper,
                                 maxLines = 1,
                                 softWrap = false,
                             )
                             Box(
                                 modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .size(7.dp)
+                                    .padding(top = (4f * sc).dp)
+                                    .size((7f * sc).dp)
                                     .clip(CircleShape)
                                     .background(PrototypeStamp),
                             )
@@ -274,14 +271,14 @@ fun CrateHomeTopBar(
                             Text(
                                 text = "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}",
                                 fontFamily = JetBrainsMono,
-                                fontSize = if (compact) 8.sp else 9.5.sp,
+                                fontSize = ((if (compact) 8f else 9.5f) * sc).sp,
                                 letterSpacing = 0.2.em,
                                 color = StripSubtitleInk,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.padding(
-                                    top = if (compact) 3.dp else 5.dp,
-                                    end = titleRightPad,
+                                    top = ((if (compact) 3f else 5f) * sc).dp,
+                                    end = titleRightPad.dp,
                                 ),
                             )
                         }.single().measure(loose)
@@ -293,11 +290,9 @@ fun CrateHomeTopBar(
                         TopBarKeysRow(
                             compact = compact,
                             isTight = false,
-                            isCrateView = isCrateView,
-                            showViewSwitch = showViewSwitch,
+                            scale = sc,
                             onSearchClick = onSearchClick,
                             onQuickSettingsClick = onQuickSettingsClick,
-                            onSelectCrateView = onSelectCrateView,
                         )
                     }.single().measure(loose).width
 
@@ -305,11 +300,9 @@ fun CrateHomeTopBar(
                         TopBarKeysRow(
                             compact = compact,
                             isTight = true,
-                            isCrateView = isCrateView,
-                            showViewSwitch = showViewSwitch,
+                            scale = sc,
                             onSearchClick = onSearchClick,
                             onQuickSettingsClick = onQuickSettingsClick,
-                            onSelectCrateView = onSelectCrateView,
                         )
                     }.single().measure(loose).width
 
@@ -329,11 +322,9 @@ fun CrateHomeTopBar(
                         TopBarKeysRow(
                             compact = compact,
                             isTight = decision.isTight,
-                            isCrateView = isCrateView,
-                            showViewSwitch = showViewSwitch,
+                            scale = sc,
                             onSearchClick = onSearchClick,
                             onQuickSettingsClick = onQuickSettingsClick,
-                            onSelectCrateView = onSelectCrateView,
                         )
                     }.single().measure(loose)
 
@@ -351,6 +342,7 @@ fun CrateHomeTopBar(
                                     video = recentlyPlayedVideo,
                                     compact = compact,
                                     isNarrow380 = isNarrow380,
+                                    scale = sc,
                                     discTimeOnly = decision.ticketMode == TopBarTicketMode.DISC_TIME,
                                     onClick = onResumeClick,
                                 )
@@ -414,51 +406,44 @@ fun CrateHomeTopBar(
 private fun TopBarKeysRow(
     compact: Boolean,
     isTight: Boolean,
-    isCrateView: Boolean,
-    showViewSwitch: Boolean,
+    scale: Float,
     onSearchClick: () -> Unit,
     onQuickSettingsClick: () -> Unit,
-    onSelectCrateView: (Boolean) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        DashedVerticalDivider(compact = compact)
+        DashedVerticalDivider(compact = compact, scale = scale)
         HeaderKeyButton(
             compact = compact,
             isTight = isTight,
+            scale = scale,
             contentDescription = "Search",
             onClick = onSearchClick,
         ) { iconSize ->
-            SearchLineIcon(size = iconSize)
+            SearchLineIcon(size = iconSize, scale = scale)
         }
-        DashedVerticalDivider(compact = compact)
+        DashedVerticalDivider(compact = compact, scale = scale)
         HeaderKeyButton(
             compact = compact,
             isTight = isTight,
+            scale = scale,
             contentDescription = "Quick settings",
             onClick = onQuickSettingsClick,
         ) { iconSize ->
-            QuickSettingsLineIcon(size = iconSize)
-        }
-        if (showViewSwitch) {
-            CrateListSegmentedSwitch(
-                isCrateView = isCrateView,
-                compact = compact,
-                isTight = isTight,
-                onSelectCrateView = onSelectCrateView,
-            )
+            QuickSettingsLineIcon(size = iconSize, scale = scale)
         }
     }
 }
 
 @Composable
-private fun DashedVerticalDivider(compact: Boolean) {
-    val h = if (compact) 30.dp else 42.dp
+private fun DashedVerticalDivider(compact: Boolean, scale: Float) {
+    val h = ((if (compact) 30f else 42f) * scale).dp
+    val w = (1.5f * scale).dp
     Canvas(
         modifier = Modifier
-            .width(1.5.dp)
+            .width(w)
             .height(h),
     ) {
-        val dash = 3.dp.toPx()
+        val dash = (3f * scale).dp.toPx()
         drawLine(
             color = StripDividerColor,
             start = Offset(size.width / 2f, 0f),
@@ -470,17 +455,17 @@ private fun DashedVerticalDivider(compact: Boolean) {
 }
 
 @Composable
-private fun StampedPlayDisc(compact: Boolean) {
-    val discSize = if (compact) 24.dp else 30.dp
-    val triSize = if (compact) 12.dp else 15.dp
+private fun StampedPlayDisc(compact: Boolean, scale: Float) {
+    val discSize = ((if (compact) 24f else 30f) * scale).dp
+    val triSize = ((if (compact) 12f else 15f) * scale).dp
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(discSize)
             .graphicsLayer { rotationZ = -5f }
             .drawBehind {
-                val r = 5.dp.toPx()
-                val sw = 2.dp.toPx()
+                val r = (5f * scale).dp.toPx()
+                val sw = (2f * scale).dp.toPx()
                 drawRoundRect(
                     color = PrototypeStamp,
                     topLeft = Offset(sw / 2f, sw / 2f),
@@ -488,16 +473,16 @@ private fun StampedPlayDisc(compact: Boolean) {
                     cornerRadius = CornerRadius(r, r),
                     style = Stroke(width = sw),
                 )
-                val inset = 2.dp.toPx() + sw / 2f
-                val innerR = 2.dp.toPx()
-                val dash = 2.5.dp.toPx()
+                val inset = (2f * scale).dp.toPx() + sw / 2f
+                val innerR = (2f * scale).dp.toPx()
+                val dash = (2.5f * scale).dp.toPx()
                 drawRoundRect(
                     color = PrototypeStamp.copy(alpha = 0.60f),
                     topLeft = Offset(inset, inset),
                     size = Size(size.width - inset * 2f, size.height - inset * 2f),
                     cornerRadius = CornerRadius(innerR, innerR),
                     style = Stroke(
-                        width = 1.dp.toPx(),
+                        width = (1f * scale).dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f),
                     ),
                 )
@@ -505,7 +490,7 @@ private fun StampedPlayDisc(compact: Boolean) {
     ) {
         Canvas(
             modifier = Modifier
-                .padding(start = 1.dp)
+                .padding(start = (1f * scale).dp)
                 .size(triSize),
         ) {
             val tri = Path().apply {
@@ -520,19 +505,19 @@ private fun StampedPlayDisc(compact: Boolean) {
 }
 
 @Composable
-private fun RulerProgressBar(progress: Float) {
+private fun RulerProgressBar(progress: Float, scale: Float) {
     val clamped = progress.coerceIn(0f, 1f)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(8.dp),
+            .height((8f * scale).dp),
     ) {
         val w = size.width
         val h = size.height
-        val tickW = 1.dp.toPx()
-        val step = 4.dp.toPx()
-        val tickH = 4.dp.toPx()
-        val lineH = 1.dp.toPx()
+        val tickW = (1f * scale).dp.toPx()
+        val step = (4f * scale).dp.toPx()
+        val tickH = (4f * scale).dp.toPx()
+        val lineH = (1f * scale).dp.toPx()
         val playedW = w * clamped
         val bgTickColor = PrototypeInkPaper.copy(alpha = 0.45f)
         val bgLineColor = PrototypeInkPaper.copy(alpha = 0.50f)
@@ -560,7 +545,7 @@ private fun RulerProgressBar(progress: Float) {
                 topLeft = Offset(0f, h - lineH),
                 size = Size(playedW, lineH),
             )
-            val headW = 2.dp.toPx()
+            val headW = (2f * scale).dp.toPx()
             drawRect(
                 color = PrototypeStamp,
                 topLeft = Offset((playedW - headW).coerceAtLeast(0f), 0f),
@@ -575,10 +560,11 @@ private fun FlatResumeTicket(
     video: Video,
     compact: Boolean,
     isNarrow380: Boolean,
+    scale: Float,
     discTimeOnly: Boolean,
     onClick: () -> Unit,
 ) {
-    val rowH = if (compact) 36.dp else 46.dp
+    val rowH = maxOf(48f, (if (compact) 36f else 46f) * scale).dp
     val pos = video.playbackPosition
     val dur = video.duration
     val progress = if (pos != null && pos > 0L && dur > 0L) {
@@ -600,21 +586,24 @@ private fun FlatResumeTicket(
                 onClick = onClick,
             ),
     ) {
-        DashedVerticalDivider(compact = compact)
+        DashedVerticalDivider(compact = compact, scale = scale)
         if (discTimeOnly) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy((10f * scale).dp, Alignment.CenterHorizontally),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = if (isNarrow380) 8.dp else 10.dp, end = 4.dp),
+                    .padding(
+                        start = ((if (isNarrow380) 8f else 10f) * scale).dp,
+                        end = (4f * scale).dp,
+                    ),
             ) {
-                StampedPlayDisc(compact = compact)
+                StampedPlayDisc(compact = compact, scale = scale)
                 Text(
                     text = timeText,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    fontSize = (13f * scale).sp,
                     letterSpacing = 0.04.em,
                     color = PrototypeInkPaper,
                     maxLines = 1,
@@ -624,22 +613,25 @@ private fun FlatResumeTicket(
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy((10f * scale).dp),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = if (isNarrow380) 8.dp else 12.dp, end = 8.dp),
+                    .padding(
+                        start = ((if (isNarrow380) 8f else 12f) * scale).dp,
+                        end = (8f * scale).dp,
+                    ),
             ) {
-                StampedPlayDisc(compact = compact)
+                StampedPlayDisc(compact = compact, scale = scale)
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy((2f * scale).dp),
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 4.dp),
+                        .padding(start = (8f * scale).dp),
                 ) {
                     Text(
                         text = resumeLabel,
                         fontFamily = JetBrainsMono,
-                        fontSize = 8.5.sp,
+                        fontSize = (8.5f * scale).sp,
                         letterSpacing = 0.18.em,
                         color = PrototypeInkPaper.copy(alpha = 0.68f),
                         maxLines = 1,
@@ -649,13 +641,13 @@ private fun FlatResumeTicket(
                         text = video.displayName,
                         fontFamily = BricolageGrotesque,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 11.sp else 12.5.sp,
+                        fontSize = ((if (compact) 11f else 12.5f) * scale).sp,
                         color = PrototypeInkPaper,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (progress != null) {
-                        RulerProgressBar(progress = progress)
+                        RulerProgressBar(progress = progress, scale = scale)
                     }
                 }
             }
@@ -690,14 +682,15 @@ private fun SortInBarRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
             .drawBehind {
-                val dash = 4.dp.toPx()
-                val sw = 1.5.dp.toPx()
+                val dot = (1.5f * scale).dp.toPx()
+                val gap = (2.5f * scale).dp.toPx()
+                val sw = (1.5f * scale).dp.toPx()
                 drawLine(
                     color = StripSortBorderColor,
                     start = Offset(0f, sw / 2f),
                     end = Offset(size.width, sw / 2f),
                     strokeWidth = sw,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dot, gap), 0f),
                 )
             }
             .semantics { contentDescription = "Sort: $sortName $dirLabel" }
@@ -715,7 +708,7 @@ private fun SortInBarRow(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
         ) {
             Text(
                 text = sortName,
@@ -745,16 +738,17 @@ private fun SortInBarRow(
 private fun HeaderKeyButton(
     compact: Boolean,
     isTight: Boolean,
+    scale: Float,
     contentDescription: String,
     onClick: () -> Unit,
     content: @Composable (iconSize: Dp) -> Unit,
 ) {
     val width = when {
-        compact || isTight -> 40.dp
-        else -> 46.dp
+        compact || isTight -> (40f * scale).dp
+        else -> (46f * scale).dp
     }
-    val height = if (compact) 36.dp else 44.dp
-    val iconSize = if (compact) 17.dp else 21.dp
+    val height = maxOf(48f, (if (compact) 36f else 44f) * scale).dp
+    val iconSize = ((if (compact) 17f else 21f) * scale).dp
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -775,115 +769,16 @@ private fun HeaderKeyButton(
 }
 
 @Composable
-private fun CrateListSegmentedSwitch(
-    isCrateView: Boolean,
-    compact: Boolean,
-    isTight: Boolean,
-    onSelectCrateView: (Boolean) -> Unit,
-) {
-    val btnW = if (compact || isTight) 32.dp else 38.dp
-    val btnH = when {
-        compact -> 34.dp
-        isTight -> 38.dp
-        else -> 42.dp
-    }
-    val iconSize = if (compact) 16.dp else 19.dp
-    val btnShape = RoundedCornerShape(
-        topStart = 10.dp,
-        topEnd = 10.dp,
-        bottomStart = 4.dp,
-        bottomEnd = 4.dp,
-    )
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(start = 2.dp),
-    ) {
-        SegmentButton(
-            selected = isCrateView,
-            width = btnW,
-            height = btnH,
-            shape = btnShape,
-            contentDescription = "Crate view",
-            onClick = { onSelectCrateView(true) },
-        ) { strokeColor ->
-            CrateLineIcon(size = iconSize, strokeColor = strokeColor)
-        }
-        SegmentButton(
-            selected = !isCrateView,
-            width = btnW,
-            height = btnH,
-            shape = btnShape,
-            contentDescription = "List view",
-            onClick = { onSelectCrateView(false) },
-        ) { strokeColor ->
-            ListLineIcon(size = iconSize, strokeColor = strokeColor)
-        }
-    }
-}
-
-@Composable
-private fun SegmentButton(
-    selected: Boolean,
-    width: Dp,
-    height: Dp,
-    shape: RoundedCornerShape,
-    contentDescription: String,
-    onClick: () -> Unit,
-    icon: @Composable (Color) -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val shadowColor = if (selected) SegSelectedShadow else KeyShadow
-
-    Box(
-        modifier = Modifier
-            .padding(bottom = 3.dp)
-            .size(width, height),
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(y = 3.dp)
-                .clip(shape)
-                .background(shadowColor),
-        )
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .matchParentSize()
-                .offset(y = if (pressed) 2.dp else 0.dp)
-                .clip(shape)
-                .then(
-                    if (selected) {
-                        Modifier.background(TicketPaper)
-                    } else {
-                        Modifier.background(
-                            Brush.verticalGradient(listOf(SegInactiveTop, SegInactiveBottom)),
-                        )
-                    },
-                )
-                .border(1.dp, if (selected) SegSelectedBorder else KeyBorder, shape)
-                .semantics { this.contentDescription = contentDescription }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onClick,
-                ),
-        ) {
-            icon(if (selected) PrototypeInkPaper else SegInactiveStroke)
-        }
-    }
-}
-
-@Composable
-private fun SearchLineIcon(size: Dp) {
-    // Prototype SVG: <circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>
+private fun SearchLineIcon(size: Dp, scale: Float) {
+    // Prototype SVG (views3.html:1002): <circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>
     Canvas(modifier = Modifier.size(size)) {
         val sx = this.size.width / 24f
         val sy = this.size.height / 24f
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(
+            width = (1.8f * scale).dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
         drawCircle(
             color = PrototypeInkPaper,
             radius = 6f * sx,
@@ -901,68 +796,47 @@ private fun SearchLineIcon(size: Dp) {
 }
 
 @Composable
-private fun QuickSettingsLineIcon(size: Dp) {
-    // 2x2 grid key matching the quick-settings action in stroke 1.8 round caps
+private fun QuickSettingsLineIcon(size: Dp, scale: Float) {
+    // Prototype SVG (views3.html:1003):
+    // <path d="M10 3.5h4a1 1 0 0 1 1 1V9H9V4.5a1 1 0 0 1 1-1z"/>
+    // <path d="M5 9h14v5H5zM4 17.5h16"/><path d="M7 21h2M11 21h2M15 21h2"/>
     Canvas(modifier = Modifier.size(size)) {
         val sx = this.size.width / 24f
         val sy = this.size.height / 24f
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val r = CornerRadius(1.5f * sx, 1.5f * sy)
-        val box = Size(6.5f * sx, 6.5f * sy)
-        drawRoundRect(color = PrototypeInkPaper, topLeft = Offset(4f * sx, 4f * sy), size = box, cornerRadius = r, style = stroke)
-        drawRoundRect(color = PrototypeInkPaper, topLeft = Offset(13.5f * sx, 4f * sy), size = box, cornerRadius = r, style = stroke)
-        drawRoundRect(color = PrototypeInkPaper, topLeft = Offset(4f * sx, 13.5f * sy), size = box, cornerRadius = r, style = stroke)
-        drawRoundRect(color = PrototypeInkPaper, topLeft = Offset(13.5f * sx, 13.5f * sy), size = box, cornerRadius = r, style = stroke)
-    }
-}
-
-@Composable
-private fun CrateLineIcon(size: Dp, strokeColor: Color) {
-    // Prototype SVG: <rect x="5" y="9" width="14" height="11" rx="2"/><path d="M7 6h10M9 3h6"/>
-    Canvas(modifier = Modifier.size(size)) {
-        val sx = this.size.width / 24f
-        val sy = this.size.height / 24f
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(
-            color = strokeColor,
+        val stroke = Stroke(
+            width = (1.8f * scale).dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        val tabPath = Path().apply {
+            moveTo(9f * sx, 9f * sy)
+            lineTo(9f * sx, 4.5f * sy)
+            arcTo(
+                rect = Rect(9f * sx, 3.5f * sy, 11f * sx, 5.5f * sy),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(14f * sx, 3.5f * sy)
+            arcTo(
+                rect = Rect(13f * sx, 3.5f * sy, 15f * sx, 5.5f * sy),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(15f * sx, 9f * sy)
+        }
+        drawPath(tabPath, PrototypeInkPaper, style = stroke)
+        drawRect(
+            color = PrototypeInkPaper,
             topLeft = Offset(5f * sx, 9f * sy),
-            size = Size(14f * sx, 11f * sy),
-            cornerRadius = CornerRadius(2f * sx, 2f * sy),
+            size = Size(14f * sx, 5f * sy),
             style = stroke,
         )
-        drawLine(
-            color = strokeColor,
-            start = Offset(7f * sx, 6f * sy),
-            end = Offset(17f * sx, 6f * sy),
-            strokeWidth = stroke.width,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = strokeColor,
-            start = Offset(9f * sx, 3f * sy),
-            end = Offset(15f * sx, 3f * sy),
-            strokeWidth = stroke.width,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
-@Composable
-private fun ListLineIcon(size: Dp, strokeColor: Color) {
-    // Prototype SVG: <path d="M5 7h14M5 12h14M5 17h14"/>
-    Canvas(modifier = Modifier.size(size)) {
-        val sx = this.size.width / 24f
-        val sy = this.size.height / 24f
-        val sw = 1.8.dp.toPx()
-        for (y in floatArrayOf(7f, 12f, 17f)) {
-            drawLine(
-                color = strokeColor,
-                start = Offset(5f * sx, y * sy),
-                end = Offset(19f * sx, y * sy),
-                strokeWidth = sw,
-                cap = StrokeCap.Round,
-            )
-        }
+        drawLine(PrototypeInkPaper, Offset(4f * sx, 17.5f * sy), Offset(20f * sx, 17.5f * sy), stroke.width, StrokeCap.Round)
+        drawLine(PrototypeInkPaper, Offset(7f * sx, 21f * sy), Offset(9f * sx, 21f * sy), stroke.width, StrokeCap.Round)
+        drawLine(PrototypeInkPaper, Offset(11f * sx, 21f * sy), Offset(13f * sx, 21f * sy), stroke.width, StrokeCap.Round)
+        drawLine(PrototypeInkPaper, Offset(15f * sx, 21f * sy), Offset(17f * sx, 21f * sy), stroke.width, StrokeCap.Round)
     }
 }
 
