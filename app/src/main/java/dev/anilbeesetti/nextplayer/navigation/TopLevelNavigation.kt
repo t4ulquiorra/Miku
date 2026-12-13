@@ -1474,7 +1474,11 @@ fun NextBottomRail(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
-                        modifier = Modifier.padding(bottom = navBarBottom + overshootPad),
+                        modifier = Modifier
+                            .padding(bottom = navBarBottom + overshootPad)
+                            .graphicsLayer {
+                                translationY = -(risePx * 0.5f) * (1f - activeProgress.value)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(iconGap, Alignment.CenterVertically),
                     ) {

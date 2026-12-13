@@ -1048,7 +1048,7 @@ private object PaperStripCache {
 
     fun renderStrip(widthPx: Int, heightPx: Int, scale: Float, density: Float): ImageBitmap {
         val blurPx = (6f * scale * density).coerceAtLeast(1f)
-        val dyPx = 2f * scale * density
+        val dyPx = 2.5f * scale * density
         val shadowPadPx = ceil(blurPx + dyPx + 2f * density).toInt().coerceAtLeast(0)
         val out = Bitmap.createBitmap(widthPx, heightPx + shadowPadPx, Bitmap.Config.ARGB_8888)
         val c = AndroidCanvas(out)
@@ -1083,9 +1083,9 @@ private object PaperStripCache {
             close()
         }
 
-        // 0. Cached scalloped cast shadow (6dp*s blur, 25% black, 2dp*s down offset) under the strip
+        // 0. Cached scalloped cast shadow (~6dp*s blur, ~25% black outside scallop, 2.5dp*s down offset) under the strip
         val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            color = 0x40000000
+            color = 0x66000000
             maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
         }
         c.save()
