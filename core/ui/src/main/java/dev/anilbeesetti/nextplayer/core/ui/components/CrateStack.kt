@@ -233,6 +233,7 @@ fun CrateStack(
     state: CrateStackState = rememberCrateStackState(),
     modifier: Modifier = Modifier,
     lastPlayedFolderPath: String? = null,
+    topReserved: Dp = 0.dp,
     bottomReserved: Dp = 0.dp,
     showHitAreas: Boolean = false,
     useUnknownPlaceholders: Boolean = false,
@@ -320,7 +321,8 @@ fun CrateStack(
             .clipToBounds(),
     ) {
         val aw = maxWidth.value
-        val ah = (maxHeight - bottomReserved).value.coerceAtLeast(1f)
+        val topOff = topReserved.value.coerceAtLeast(0f)
+        val ah = (maxHeight - topReserved - bottomReserved).value.coerceAtLeast(1f)
 
         // Only recompute layout when available area or folder count changes
         val g = remember(aw, ah, folders.size) {
@@ -336,7 +338,7 @@ fun CrateStack(
         val farScale = g.perspectiveP / (g.perspectiveP + g.behindCount * g.stepZ)
         val farTop = oy + ((-g.behindCount * g.riseDp) - oy) * farScale - g.tabHeightDp * farScale
         val ext = ch - farTop
-        val frontTop = (ah - ext) / 2f - farTop
+        val frontTop = topOff + (ah - ext) / 2f - farTop
         val fx = (aw - cw) / 2f
         val fy = frontTop
 
@@ -348,7 +350,7 @@ fun CrateStack(
         // Ruler strip: 15dp tick column + up to 12dp padding on left (total 33dp wide), over stack height
         val rulerWidthDp = 33f
         val rulerLeftDp = (aw - rulerWidthDp).coerceAtLeast(0f)
-        val stackTopDp = (frontTop + farTop).coerceAtLeast(0f)
+        val stackTopDp = (frontTop + farTop).coerceAtLeast(topOff)
         val stackHeightDp = ext.coerceAtLeast(1f)
 
         // Stack drag bounds: stack width (with organic margin) minus the ruler strip

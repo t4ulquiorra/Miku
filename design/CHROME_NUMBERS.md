@@ -10,6 +10,7 @@ where `compact = H < 520dp`.
 | Bar height (base + SORT row) | `round(71 * s) + round(22 * s)` (`50 + 18` compact) | 93.0 | 121.0 | 145.0 |
 | Scallop bottom padding | `9px * s` (`6px` compact) | 9.0 | 11.7 | 14.1 |
 | Scallop cell width / center / radius | `20px * s` / `10px * s` / `5.5px * s` | 20 / 10 / 5.5 | 26 / 13 / 7.15 | 31.3 / 15.65 / 8.61 |
+| Strip scalloped cast shadow | `6dp * s` blur, `25%` black, `2dp * s` down offset (**app differs from views3 on purpose**) | 6.0 / 2.0 | 7.8 / 2.6 | 9.4 / 3.1 |
 | Bar padding start / end | `16px * s` / `6px * s` (`14` / `4` compact) | 16.0 / 6.0 | 20.8 / 7.8 | 25.0 / 9.4 |
 | Title `"Miku"` font / tracking | `24px * s` / `-0.6px * s` (`19` compact) | 24.0 / -0.6 | 31.2 / -0.78 | 37.6 / -0.94 |
 | Title accent dot size / top / gap | `7px * s` / `4px * s` / `3px * s` | 7 / 4 / 3 | 9.1 / 5.2 / 3.9 | 11.0 / 6.3 / 4.7 |
@@ -42,6 +43,7 @@ where `compact = H < 520dp`.
 | Folder title (`#tb.in h3`) | `24px * s` (`19` compact), `800`, `-0.6px * s`, `padding-bottom: 2px * s`, 1-line ellipsis, no dot | 24.0 / 2.0 | 31.2 / 2.6 | 37.6 / 3.13 |
 | Path subtitle (`#tb.in .ttl small`) | `9.5px * s` (`8` compact), `0.2em`, `#6B5E3E`, always shown, 1-line ellipsis | 9.5 | 12.35 | 14.9 |
 | Resume ticket (`#tb.in #tick`) | `display: none` | hidden | hidden | hidden |
+| Inside-folder SORT row left summary | `"N VIDEOS · HH:MM:SS"` (`"N FOLDERS · M VIDEOS"` in tree), `9.5px * s`, `0.16em`, `#4A3E26` | 9.5 | 12.35 | 14.9 |
 
 ## Left Rail (`#rail`, landscape `W >= 600dp`)
 

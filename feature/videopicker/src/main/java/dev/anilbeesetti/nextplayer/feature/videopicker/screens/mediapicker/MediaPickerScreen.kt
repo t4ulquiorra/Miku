@@ -51,6 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +93,7 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
+import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.common.storagePermission
 import dev.anilbeesetti.nextplayer.core.domain.MediaHolder
@@ -236,6 +239,29 @@ internal fun MediaPickerScreenContent(
         topBar = {
             if (!selectionManager.isInSelectionMode) {
                 val backContentDesc = stringResource(id = R.string.navigate_up)
+                val loadedHolder = (state.mediaDataState as? DataState.Success)?.value
+                val insideCountSummary = if (state.folderName != null && loadedHolder != null) {
+                    val subFolders = loadedHolder.folders.size
+                    val videos = loadedHolder.videos.size
+                    when {
+                        subFolders > 0 -> "$subFolders ${if (subFolders == 1) "FOLDER" else "FOLDERS"} · $videos ${if (videos == 1) "VIDEO" else "VIDEOS"}"
+                        videos > 0 -> "$videos ${if (videos == 1) "VIDEO" else "VIDEOS"}"
+                        else -> null
+                    }
+                } else {
+                    null
+                }
+                val insideDurationSummary = if (
+                    state.folderName != null &&
+                    loadedHolder != null &&
+                    loadedHolder.folders.isEmpty() &&
+                    loadedHolder.videos.isNotEmpty()
+                ) {
+                    val totalMs = loadedHolder.videos.sumOf { it.duration }
+                    if (totalMs > 0L) Utils.formatDurationMillis(totalMs) else null
+                } else {
+                    null
+                }
                 CrateHomeTopBar(
                     folderCount = mediaHolder?.folders?.size,
                     recentlyPlayedVideo = state.recentlyPlayedVideo,
@@ -246,6 +272,8 @@ internal fun MediaPickerScreenContent(
                     onQuickSettingsClick = { showQuickSettingsDialog = true },
                     folderName = state.folderName,
                     folderPath = state.folderPath,
+                    insideCountSummary = insideCountSummary,
+                    insideDurationSummary = insideDurationSummary,
                     backContentDescription = backContentDesc,
                     onBackClick = if (state.folderName != null) {
                         { onAction(MediaPickerAction.OnNavigateUpClick) }
@@ -431,11 +459,11 @@ internal fun MediaPickerScreenContent(
         },
         containerColor = Color.Transparent,
     ) { scaffoldPadding ->
+        val topReserved = scaffoldPadding.calculateTopPadding()
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = railPadding)
-                .padding(scaffoldPadding.copy(bottom = 0.dp)),
+                .padding(start = railPadding),
         ) {
             if (!permissionState.status.isGranted) {
                 PermissionMissingView(
@@ -457,7 +485,7 @@ internal fun MediaPickerScreenContent(
                 is DataState.Success -> {
                     val successContent: @Composable () -> Unit = {
                         val updatedScaffoldPadding = scaffoldPadding.copy(
-                            top = 0.dp,
+                            top = topReserved,
                             start = 0.dp,
                             bottom =
                                 scaffoldPadding.calculateBottomPadding() + navigationBottomPadding,
@@ -509,6 +537,7 @@ internal fun MediaPickerScreenContent(
                                     folders = folders,
                                     state = stackState,
                                     lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                    topReserved = topReserved,
                                     bottomReserved = bottomReserved,
                                     useUnknownPlaceholders = true,
                                     openOnFrontCardTap = false,
@@ -573,9 +602,20 @@ internal fun MediaPickerScreenContent(
                     if (isTv || isShowingCrate) {
                         successContent()
                     } else {
+                        val pullRefreshState = rememberPullToRefreshState()
                         PullToRefreshBox(
                             isRefreshing = state.refreshing,
                             onRefresh = { onAction(MediaPickerAction.Refresh) },
+                            state = pullRefreshState,
+                            indicator = {
+                                PullToRefreshDefaults.Indicator(
+                                    state = pullRefreshState,
+                                    isRefreshing = state.refreshing,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = topReserved),
+                                )
+                            },
                         ) { successContent() }
                     }
                 }

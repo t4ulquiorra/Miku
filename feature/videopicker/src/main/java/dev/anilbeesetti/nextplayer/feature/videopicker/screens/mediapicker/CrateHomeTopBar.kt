@@ -2,6 +2,7 @@ package dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -194,6 +195,8 @@ fun CrateHomeTopBar(
     sortOrder: Sort.Order = Sort.Order.ASCENDING,
     folderName: String? = null,
     folderPath: String? = null,
+    insideCountSummary: String? = null,
+    insideDurationSummary: String? = null,
     backContentDescription: String = "Navigate up",
     onBackClick: (() -> Unit)? = null,
 ) {
@@ -455,6 +458,8 @@ fun CrateHomeTopBar(
                         sortBy = sortBy,
                         sortOrder = sortOrder,
                         scale = sc,
+                        insideCountSummary = if (isInside) insideCountSummary else null,
+                        insideDurationSummary = if (isInside) insideDurationSummary else null,
                         onClick = onQuickSettingsClick,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -731,6 +736,8 @@ private fun SortInBarRow(
     sortBy: Sort.By,
     sortOrder: Sort.Order,
     scale: Float,
+    insideCountSummary: String?,
+    insideDurationSummary: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -748,59 +755,156 @@ private fun SortInBarRow(
         Sort.By.SIZE -> if (sortOrder == Sort.Order.ASCENDING) "SMALL → LARGE" else "LARGE → SMALL"
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .drawBehind {
-                val dot = (1.5f * scale).dp.toPx()
-                val gap = (2.5f * scale).dp.toPx()
-                val sw = (1.5f * scale).dp.toPx()
-                drawLine(
-                    color = StripSortBorderColor,
-                    start = Offset(0f, sw / 2f),
-                    end = Offset(size.width, sw / 2f),
-                    strokeWidth = sw,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dot, gap), 0f),
-                )
-            }
-            .semantics { contentDescription = "Sort: $sortName $dirLabel" }
-            .clickable(onClick = onClick),
-    ) {
-        Text(
-            text = "SORT",
-            fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (9.5f * scale).sp,
-            letterSpacing = 0.16.em,
-            color = StripSortLabelInk,
-            maxLines = 1,
-            softWrap = false,
-        )
+    val rowModifier = modifier
+        .drawBehind {
+            val dot = (1.5f * scale).dp.toPx()
+            val gap = (2.5f * scale).dp.toPx()
+            val sw = (1.5f * scale).dp.toPx()
+            drawLine(
+                color = StripSortBorderColor,
+                start = Offset(0f, sw / 2f),
+                end = Offset(size.width, sw / 2f),
+                strokeWidth = sw,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dot, gap), 0f),
+            )
+        }
+        .tvFocusRing(shape = RoundedCornerShape((4f * scale).dp))
+        .semantics { contentDescription = "Sort: $sortName $dirLabel" }
+        .clickable(onClick = onClick)
+
+    if (insideCountSummary == null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = rowModifier,
         ) {
             Text(
-                text = sortName,
+                text = "SORT",
                 fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = (10f * scale).sp,
-                letterSpacing = 0.14.em,
-                color = StripSortValueInk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (9.5f * scale).sp,
+                letterSpacing = 0.16.em,
+                color = StripSortLabelInk,
                 maxLines = 1,
                 softWrap = false,
             )
-            Text(
-                text = dirLabel,
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.Bold,
-                fontSize = (10f * scale).sp,
-                letterSpacing = 0.14.em,
-                color = PrototypeInkPaper,
-                maxLines = 1,
-                softWrap = false,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
+            ) {
+                Text(
+                    text = sortName,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (10f * scale).sp,
+                    letterSpacing = 0.14.em,
+                    color = StripSortValueInk,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    text = dirLabel,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (10f * scale).sp,
+                    letterSpacing = 0.14.em,
+                    color = PrototypeInkPaper,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        return
+    }
+
+    val fullLeft = if (insideDurationSummary != null) {
+        "$insideCountSummary · $insideDurationSummary"
+    } else {
+        insideCountSummary
+    }
+    val shortLeft = insideCountSummary
+
+    SubcomposeLayout(modifier = rowModifier) { constraints ->
+        val maxW = constraints.maxWidth
+        val rowH = constraints.maxHeight
+        val loose = Constraints(maxHeight = rowH)
+
+        val rightPlaceable = subcompose("sort_right") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
+            ) {
+                Text(
+                    text = "SORT",
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (9.5f * scale).sp,
+                    letterSpacing = 0.16.em,
+                    color = StripSortLabelInk,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    text = sortName,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (10f * scale).sp,
+                    letterSpacing = 0.14.em,
+                    color = StripSortValueInk,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    text = dirLabel,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (10f * scale).sp,
+                    letterSpacing = 0.14.em,
+                    color = PrototypeInkPaper,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }.single().measure(loose)
+
+        val gapPx = (8f * scale).dp.roundToPx()
+        val availLeftW = (maxW - rightPlaceable.width - gapPx).coerceAtLeast(0)
+
+        fun measureLeft(key: String, text: String, trackingEm: Float, maxWidth: Int = Constraints.Infinity) =
+            subcompose(key) {
+                Text(
+                    text = text,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (9.5f * scale).sp,
+                    letterSpacing = trackingEm.em,
+                    color = StripSortLabelInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }.single().measure(Constraints(maxWidth = maxWidth, maxHeight = rowH))
+
+        var chosenLeft = measureLeft("left_full", fullLeft, 0.16f)
+        if (chosenLeft.width > availLeftW && insideDurationSummary != null) {
+            chosenLeft = measureLeft("left_nodur", shortLeft, 0.16f)
+        }
+        if (chosenLeft.width > availLeftW) {
+            chosenLeft = measureLeft("left_tight_06", shortLeft, 0.06f)
+        }
+        if (chosenLeft.width > availLeftW) {
+            chosenLeft = measureLeft("left_tight_02", shortLeft, 0.02f)
+        }
+        if (chosenLeft.width > availLeftW) {
+            chosenLeft = measureLeft("left_ellip", shortLeft, 0.02f, maxWidth = availLeftW)
+        }
+
+        layout(maxW, rowH) {
+            val leftY = ((rowH - chosenLeft.height) / 2).coerceAtLeast(0)
+            chosenLeft.placeRelative(0, leftY)
+
+            val rightX = (maxW - rightPlaceable.width).coerceAtLeast(0)
+            val rightY = ((rowH - rightPlaceable.height) / 2).coerceAtLeast(0)
+            rightPlaceable.placeRelative(rightX, rightY)
         }
     }
 }
@@ -943,7 +1047,10 @@ private object PaperStripCache {
     private var grainTile: Bitmap? = null
 
     fun renderStrip(widthPx: Int, heightPx: Int, scale: Float, density: Float): ImageBitmap {
-        val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val blurPx = (6f * scale * density).coerceAtLeast(1f)
+        val dyPx = 2f * scale * density
+        val shadowPadPx = ceil(blurPx + dyPx + 2f * density).toInt().coerceAtLeast(0)
+        val out = Bitmap.createBitmap(widthPx, heightPx + shadowPadPx, Bitmap.Config.ARGB_8888)
         val c = AndroidCanvas(out)
         val w = widthPx.toFloat()
         val h = heightPx.toFloat()
@@ -975,6 +1082,16 @@ private object PaperStripCache {
             lineTo(0f, h)
             close()
         }
+
+        // 0. Cached scalloped cast shadow (6dp*s blur, 25% black, 2dp*s down offset) under the strip
+        val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            color = 0x40000000
+            maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+        }
+        c.save()
+        c.translate(0f, dyPx)
+        c.drawPath(clipPath, shadowPaint)
+        c.restore()
 
         c.save()
         c.clipPath(clipPath)
