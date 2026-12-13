@@ -603,7 +603,6 @@ private fun ResumeTicket(
                 }
             }
         }
-        }
     }
 }
 
