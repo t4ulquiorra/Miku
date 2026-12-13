@@ -1,5 +1,14 @@
 package dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,17 +47,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +89,7 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeStamp
 
 private val TicketPaper = Color(0xFFD9CBA6)
 private val TicketDiscCream = Color(0xFFF3E7C8)
+private val StripSubtitleInk = Color(0xFF5A4E32)
 private val KeyBg = Color(0xFF1B1812)
 private val KeyBorder = Color(0xFF2E2819)
 private val KeyShadow = Color(0xFF070605)
@@ -154,81 +170,111 @@ fun CrateHomeTopBar(
     onSelectCrateView: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val compact = LocalConfiguration.current.screenHeightDp < 520
-    val barHeight = if (compact) 50.dp else 71.dp
-    val accent = LocalAppAccent.current
+    val config = LocalConfiguration.current
+    val winW = config.screenWidthDp
+    val winH = config.screenHeightDp
+    val compact = winH < 520
+    val sc = if (compact) {
+        1f
+    } else {
+        (1f + (minOf(winW, winH) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
+    }
+    val baseH = if (compact) 50 else (71f * sc).roundToInt()
+    val xtra = (22f * (if (compact) 0.8f else sc)).roundToInt()
+    val barHeight = (baseH + xtra).dp
     val density = LocalDensity.current
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(PrototypeBg)
             .windowInsetsPadding(
                 WindowInsets.statusBars
                     .union(WindowInsets.displayCutout)
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
-            .height(barHeight)
-            .padding(
-                start = 18.dp,
-                end = if (compact) 14.dp else 18.dp,
-            ),
+            .padding(horizontal = 8.dp),
     ) {
-        val gap = if (compact) 8.dp else 12.dp
-        val gapPx = with(density) { gap.roundToPx() }
-        val maxTicketWidthPx = with(density) { (if (compact) 270.dp else 330.dp).roundToPx() }
-        val ticketChromeWidthPx = with(density) { (if (compact) 66.dp else 76.dp).roundToPx() }
-        val minTicketTitleWidthPx = with(density) { 120.dp.roundToPx() }
-        val minBarWidthForTicketPx = with(density) { (360.dp - (18.dp + if (compact) 14.dp else 18.dp)).roundToPx() }
-        val hasSubtitle = !compact && folderCount != null
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .drawWithCache {
+                    val wPx = size.width.toInt().coerceAtLeast(1)
+                    val hPx = size.height.toInt().coerceAtLeast(1)
+                    val bmp = PaperStripCache.renderStrip(wPx, hPx, sc, density.density)
+                    onDrawBehind {
+                        drawImage(bmp)
+                    }
+                },
+        ) {
+            val isNarrowBar = maxWidth <= 380.dp
+            val padStart = if (compact) 14.dp else (16f * sc).dp
+            val padEnd = if (compact) 4.dp else (6f * sc).dp
+            val padBottom = if (compact) (6 + xtra).dp else (9f * sc + xtra).dp
+            val gap = if (compact) 8.dp else 12.dp
+            val gapPx = with(density) { gap.roundToPx() }
+            val maxTicketWidthPx = with(density) { (if (compact) 270.dp else 330.dp).roundToPx() }
+            val ticketChromeWidthPx = with(density) { (if (compact) 66.dp else 76.dp).roundToPx() }
+            val minTicketTitleWidthPx = with(density) { 120.dp.roundToPx() }
+            val minBarWidthForTicketPx = with(density) { (360.dp - (16.dp + padStart + padEnd)).roundToPx() }
+            val hasSubtitle = !compact && folderCount != null
 
-        SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
-            val availW = constraints.maxWidth
-            val barH = constraints.maxHeight
-            val loose = Constraints(maxHeight = barH)
+            SubcomposeLayout(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = padStart, end = padEnd, bottom = padBottom),
+            ) { constraints ->
+                val availW = constraints.maxWidth
+                val barH = constraints.maxHeight
+                val loose = Constraints(maxHeight = barH)
 
-            val titlePlaceable = subcompose("title") {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = "Miku",
-                        fontFamily = BricolageGrotesque,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 19.sp else 24.sp,
-                        lineHeight = if (compact) 20.sp else 25.sp,
-                        letterSpacing = (-0.4).sp,
-                        color = PrototypeInk,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(accent.color),
-                    )
-                }
-            }.single().measure(loose)
-
-            val subtitlePlaceable = if (hasSubtitle) {
-                subcompose("subtitle") {
-                    Text(
-                        text = "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}",
-                        fontFamily = JetBrainsMono,
-                        fontSize = 9.5.sp,
-                        letterSpacing = 0.16.em,
-                        color = PrototypeInkMuted,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
+                val titleRightPad = if (isNarrowBar) 8.dp else 12.dp
+                val titlePlaceable = subcompose("title") {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(end = titleRightPad),
+                    ) {
+                        Text(
+                            text = "Miku",
+                            fontFamily = BricolageGrotesque,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (compact) 19.sp else 24.sp,
+                            lineHeight = if (compact) 20.sp else 25.sp,
+                            letterSpacing = (-0.6).sp,
+                            color = PrototypeInkPaper,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(PrototypeStamp),
+                        )
+                    }
                 }.single().measure(loose)
-            } else {
-                null
-            }
+
+                val subtitlePlaceable = if (hasSubtitle) {
+                    subcompose("subtitle") {
+                        Text(
+                            text = "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}",
+                            fontFamily = JetBrainsMono,
+                            fontSize = if (compact) 8.sp else 9.5.sp,
+                            letterSpacing = 0.2.em,
+                            color = StripSubtitleInk,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(
+                                top = if (compact) 3.dp else 5.dp,
+                                end = titleRightPad,
+                            ),
+                        )
+                    }.single().measure(loose)
+                } else {
+                    null
+                }
 
             val keysPlaceable = subcompose("keys") {
                 Row(
@@ -336,6 +382,7 @@ fun CrateHomeTopBar(
                     chosenTicket.placeRelative(ticketX, ticketY)
                 }
             }
+        }
         }
     }
 }
@@ -555,6 +602,7 @@ private fun ResumeTicket(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -782,5 +830,168 @@ private fun ListLineIcon(size: Dp, strokeColor: Color) {
                 cap = StrokeCap.Round,
             )
         }
+    }
+}
+
+private object PaperStripCache {
+    private var grainTile: Bitmap? = null
+
+    fun renderStrip(widthPx: Int, heightPx: Int, scale: Float, density: Float): ImageBitmap {
+        val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(out)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+
+        // Build top-rounded (14dp) + scalloped-bottom clip path
+        val rTop = 14f * density
+        val cellW = 20f * scale * density
+        val cellMid = 10f * scale * density
+        val scallopR = 5.5f * scale * density
+        val clipPath = AndroidPath().apply {
+            moveTo(0f, rTop)
+            arcTo(RectF(0f, 0f, rTop * 2f, rTop * 2f), 180f, 90f, false)
+            lineTo(w - rTop, 0f)
+            arcTo(RectF(w - rTop * 2f, 0f, w, rTop * 2f), 270f, 90f, false)
+            lineTo(w, h)
+            val count = ceil(w / cellW).toInt()
+            for (i in count - 1 downTo 0) {
+                val cx = i * cellW + cellMid
+                if (cx - scallopR < w && cx + scallopR > 0f) {
+                    lineTo((cx + scallopR).coerceAtMost(w), h)
+                    arcTo(
+                        RectF(cx - scallopR, h - scallopR, cx + scallopR, h + scallopR),
+                        0f,
+                        -180f,
+                        false,
+                    )
+                }
+            }
+            lineTo(0f, h)
+            close()
+        }
+
+        c.save()
+        c.clipPath(clipPath)
+
+        // 1. Base vertical paper gradient: #D6C8A1 0%, #CBBD95 60%, #BFB18A 100%
+        val basePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                h,
+                intArrayOf(0xFFD6C8A1.toInt(), 0xFFCBBD95.toInt(), 0xFFBFB18A.toInt()),
+                floatArrayOf(0f, 0.60f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(0f, 0f, w, h, basePaint)
+
+        // 2. Paper grain tile (var(--pg)): 160x160 turbulence, baseFrequency .8, numOctaves 2, seed 3, alpha .14
+        val grain = getOrCreateGrainTile()
+        val grainPaint = AndroidPaint(AndroidPaint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+                setLocalMatrix(Matrix().apply { setScale(density, density) })
+            }
+        }
+        c.drawRect(0f, 0f, w, h, grainPaint)
+
+        // 3. Light overlay (var(--pl)): rgba(255,247,220,.30) 0%, 0 at 42%, rgba(90,66,24,.13) 100%
+        val lightPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                h,
+                intArrayOf(0x4DFFF7DC, 0x00FFF7DC, 0x215A4218),
+                floatArrayOf(0f, 0.42f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(0f, 0f, w, h, lightPaint)
+
+        // 4. Inset top highlight (1.5dp*s, rgba(255,247,220,.60)) and bottom bevels (line 774)
+        val bevelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+        bevelPaint.color = 0x99FFF7DC.toInt() // 0.60 * 255 = 153 (0x99)
+        c.drawRect(0f, 0f, w, 1.5f * scale * density, bevelPaint)
+
+        val shadeH = 14f * scale * density
+        val shadePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                h - shadeH,
+                0f,
+                h,
+                intArrayOf(0x003C2A0E, 0x4D3C2A0E), // rgba(60,42,14,.30)
+                null,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(0f, h - shadeH, w, h, shadePaint)
+
+        bevelPaint.color = 0x473C2A0E // rgba(60,42,14,.28)
+        c.drawRect(0f, h - 2f * scale * density, w, h, bevelPaint)
+
+        c.restore()
+        return out.asImageBitmap()
+    }
+
+    @Synchronized
+    private fun getOrCreateGrainTile(): Bitmap {
+        grainTile?.let { return it }
+        val size = 160
+        val pixels = IntArray(size * size)
+        // baseFrequency = 0.8, numOctaves = 2, seed = 3, RGB = (0.3, 0.24, 0.12), alpha = 0.14
+        val rByte = (0.30f * 255f).toInt()
+        val gByte = (0.24f * 255f).toInt()
+        val bByte = (0.12f * 255f).toInt()
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val n = fbmTileable(x, y, size, freq = 0.8f, octaves = 2, seed = 3)
+                val a = (n * 0.14f * 255f).toInt().coerceIn(0, 255)
+                pixels[y * size + x] = (a shl 24) or (rByte shl 16) or (gByte shl 8) or bByte
+            }
+        }
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).also { grainTile = it }
+    }
+
+    private fun fbmTileable(px: Int, py: Int, period: Int, freq: Float, octaves: Int, seed: Int): Float {
+        var sum = 0f
+        var amp = 0.5f
+        var norm = 0f
+        var f = freq
+        for (o in 0 until octaves) {
+            val p = (period * f).toInt().coerceAtLeast(1)
+            val x = px * f
+            val y = py * f
+            val x0 = floor(x).toInt()
+            val y0 = floor(y).toInt()
+            val tx = x - x0
+            val ty = y - y0
+            val sx = tx * tx * (3f - 2f * tx)
+            val sy = ty * ty * (3f - 2f * ty)
+            val ix0 = ((x0 % p) + p) % p
+            val ix1 = (ix0 + 1) % p
+            val iy0 = ((y0 % p) + p) % p
+            val iy1 = (iy0 + 1) % p
+            val n00 = hash2(ix0, iy0, seed + o * 131)
+            val n10 = hash2(ix1, iy0, seed + o * 131)
+            val n01 = hash2(ix0, iy1, seed + o * 131)
+            val n11 = hash2(ix1, iy1, seed + o * 131)
+            val nx0 = n00 + (n10 - n00) * sx
+            val nx1 = n01 + (n11 - n01) * sx
+            sum += (nx0 + (nx1 - nx0) * sy) * amp
+            norm += amp
+            amp *= 0.5f
+            f *= 2f
+        }
+        return if (norm > 0f) (sum / norm).coerceIn(0f, 1f) else 0f
+    }
+
+    private fun hash2(x: Int, y: Int, seed: Int): Float {
+        var h = x * 374761393 + y * 668265263 + seed * 1442695041
+        h = (h xor (h ushr 13)) * 1274126177
+        h = h xor (h ushr 16)
+        return (h and 0x7FFFFFFF).toFloat() / 0x7FFFFFFF.toFloat()
     }
 }
