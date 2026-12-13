@@ -858,7 +858,12 @@ fun NextNavigationRail(
                                 }
                                 .drawWithContent {
                                     val clipLeft = (stickOutPx * (1f - activeProgress.value)).coerceAtLeast(0f)
-                                    clipRect(left = clipLeft) {
+                                    clipRect(
+                                        left = clipLeft,
+                                        top = -1000f,
+                                        right = size.width + 1000f,
+                                        bottom = size.height + 1000f,
+                                    ) {
                                         this@drawWithContent.drawContent()
                                     }
                                 }
@@ -866,7 +871,7 @@ fun NextNavigationRail(
                                     val rPx = cornerR.toPx()
                                     val w = size.width
                                     val h = size.height
-                                    val edgePx = 3.dp.toPx()
+                                    val edgePx = (3f * sc).dp.toPx()
                                     val activeBmp = RailPaperCache.renderActiveTab(
                                         widthPx = w.toInt().coerceAtLeast(1),
                                         heightPx = h.toInt().coerceAtLeast(1),
@@ -888,23 +893,23 @@ fun NextNavigationRail(
                                     onDrawBehind {
                                         val sp = shadowProgress.value.coerceIn(0f, 1f)
                                         val cp = colorProgress.value.coerceIn(0f, 1f)
-                                        // Soft drop shadow interpolated between inactive and active
+                                        // Soft drop shadow using the same rounded tabPath
                                         val shadowOffX = lerp(5.dp.toPx(), 6.dp.toPx(), sp)
                                         val shadowOffY = lerp(6.dp.toPx(), 4.dp.toPx(), sp)
                                         val shadowAlpha = lerp(0.25f, 0.28f, sp)
-                                        drawRoundRect(
-                                            color = Color.Black.copy(alpha = shadowAlpha),
-                                            topLeft = Offset(shadowOffX, shadowOffY),
-                                            size = Size(w, h),
-                                            cornerRadius = CornerRadius(rPx, rPx),
-                                        )
-                                        // 3px right edge shadow (#120F09 -> #8D7F58)
-                                        drawRoundRect(
-                                            color = lerp(RailInactiveEdgeShadow, RailActiveEdgeShadow, sp),
-                                            topLeft = Offset(edgePx, 0f),
-                                            size = Size(w, h),
-                                            cornerRadius = CornerRadius(rPx, rPx),
-                                        )
+                                        translate(left = shadowOffX, top = shadowOffY) {
+                                            drawPath(
+                                                path = tabPath,
+                                                color = Color.Black.copy(alpha = shadowAlpha),
+                                            )
+                                        }
+                                        // 3dp * sc right edge shadow (#120F09 -> #8D7F58), same rounded shape
+                                        translate(left = edgePx, top = 0f) {
+                                            drawPath(
+                                                path = tabPath,
+                                                color = lerp(RailInactiveEdgeShadow, RailActiveEdgeShadow, sp),
+                                            )
+                                        }
                                         if (cp < 1f) {
                                             drawPath(path = tabPath, color = RailInactiveBg)
                                             clipPath(tabPath) {
@@ -1294,6 +1299,10 @@ fun NextBottomRail(
             destinations.forEachIndexed { index, destination ->
                 val isSelected = index == selectedIndex
                 val activeTabH = activeH.coerceAtLeast(48.dp) + navBarBottom
+                val overshootPad = riseDp * 0.25f
+                val totalTabH = activeTabH + overshootPad
+                val activeTabHPx = with(density) { activeTabH.roundToPx() }
+                val totalTabHPx = with(density) { totalTabH.roundToPx() }
                 val tabShape = RoundedCornerShape(topStart = cornerR, topEnd = cornerR)
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
@@ -1364,6 +1373,14 @@ fun NextBottomRail(
                         .height(activeTabH)
                         .heightIn(min = 48.dp + navBarBottom)
                         .zIndex(if (isSelected) 2f else 1f)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(
+                                constraints.copy(minHeight = totalTabHPx, maxHeight = totalTabHPx),
+                            )
+                            layout(placeable.width, activeTabHPx) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
                         .graphicsLayer {
                             val riseShift = risePx * (1f - activeProgress.value)
                             val pressShift = 3.dp.toPx() * pressProgress.value
@@ -1373,8 +1390,14 @@ fun NextBottomRail(
                             scaleY = ps
                         }
                         .drawWithContent {
-                            val clipBottom = size.height - (risePx * (1f - activeProgress.value)).coerceAtLeast(0f)
-                            clipRect(bottom = clipBottom) {
+                            val riseShift = risePx * (1f - activeProgress.value)
+                            val clipBottom = (activeTabHPx.toFloat() - riseShift).coerceIn(0f, size.height)
+                            clipRect(
+                                left = -1000f,
+                                top = -1000f,
+                                right = size.width + 1000f,
+                                bottom = clipBottom,
+                            ) {
                                 this@drawWithContent.drawContent()
                             }
                         }
@@ -1382,6 +1405,8 @@ fun NextBottomRail(
                             val rPx = cornerR.toPx()
                             val w = size.width
                             val h = size.height
+                            val activeEdgePx = (3f * sc).dp.toPx()
+                            val inactiveEdgePx = (2f * sc).dp.toPx()
                             val tabPath = Path().apply {
                                 addRoundRect(
                                     RoundRect(
@@ -1411,8 +1436,8 @@ fun NextBottomRail(
                                 translate(left = 0f, top = lerp(-3.dp.toPx(), -4.dp.toPx(), sp)) {
                                     drawPath(path = tabPath, color = Color.Black.copy(alpha = lerp(0.20f, 0.22f, sp)))
                                 }
-                                // Top edge shadow: 0 -2px 0 #120F09 -> 0 -3px 0 #8D7F58
-                                translate(left = 0f, top = lerp(-2.dp.toPx(), -3.dp.toPx(), sp)) {
+                                // Top edge shadow: 0 -2px*sc 0 #120F09 -> 0 -3px*sc 0 #8D7F58 (same rounded shape)
+                                translate(left = 0f, top = lerp(-inactiveEdgePx, -activeEdgePx, sp)) {
                                     drawPath(path = tabPath, color = lerp(RailInactiveEdgeShadow, RailActiveEdgeShadow, sp))
                                 }
                                 if (cProg < 1f) {
@@ -1449,7 +1474,7 @@ fun NextBottomRail(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
-                        modifier = Modifier.padding(bottom = navBarBottom),
+                        modifier = Modifier.padding(bottom = navBarBottom + overshootPad),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(iconGap, Alignment.CenterVertically),
                     ) {
