@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -11,6 +12,8 @@ import kotlin.math.roundToInt
 
 val LocalNavigationBottomPadding = compositionLocalOf { 0.dp }
 val LocalNavigationRailPadding = compositionLocalOf { 0.dp }
+val LocalHasTopLevelOverlay = staticCompositionLocalOf { false }
+val LocalTopLevelOverlaySetter = staticCompositionLocalOf<(((@Composable () -> Unit)?) -> Unit)> { {} }
 
 fun crateScaleFactor(winWidthDp: Int, winHeightDp: Int): Float {
     if (winHeightDp < 520) return 1f

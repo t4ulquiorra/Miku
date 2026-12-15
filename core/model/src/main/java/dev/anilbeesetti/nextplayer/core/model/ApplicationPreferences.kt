@@ -15,6 +15,8 @@ data class ApplicationPreferences(
     val excludeFolders: List<String> = emptyList(),
     val mediaViewMode: MediaViewMode = MediaViewMode.FOLDERS,
     val mediaLayoutMode: MediaLayoutMode = MediaLayoutMode.LIST,
+    val folderStyle: CrateFolderStyle = CrateFolderStyle.CRATE,
+    val videoStyle: CrateVideoStyle = CrateVideoStyle.POLAROID,
 
     // Network browser
     val networkSortBy: Sort.By = Sort.By.TITLE,
@@ -42,4 +44,20 @@ data class ApplicationPreferences(
     companion object {
         const val DEFAULT_THUMBNAIL_FRAME_POSITION = 0.33f
     }
+}
+
+@Serializable
+enum class CrateFolderStyle {
+    CRATE,
+    POCKET,
+    INDEX,
+    FLIP,
+    TICKETS,
+}
+
+@Serializable
+enum class CrateVideoStyle {
+    POLAROID,
+    TICKETS,
+    INDEX,
 }

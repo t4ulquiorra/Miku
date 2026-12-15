@@ -57,6 +57,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,8 +119,10 @@ import dev.anilbeesetti.nextplayer.core.ui.base.DataState
 import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelBottomBarVisible
 import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelFab
 import dev.anilbeesetti.nextplayer.core.ui.components.CancelButton
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalHasTopLevelOverlay
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelOverlaySetter
 import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
 import dev.anilbeesetti.nextplayer.core.ui.components.NextOutlinedTextField
 import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
@@ -135,10 +138,10 @@ import dev.anilbeesetti.nextplayer.core.ui.preview.DayNightPreview
 import dev.anilbeesetti.nextplayer.core.ui.preview.VideoPickerPreviewParameterProvider
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.CenterCircularProgressBar
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.LibraryViewSheet
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaInfoDialog
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.NoVideosFound
-import dev.anilbeesetti.nextplayer.feature.videopicker.composables.QuickSettingsDialog
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.RenameDialog
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.SelectionAction
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.vault.PinDotsIndicator
@@ -209,6 +212,11 @@ internal fun MediaPickerScreenContent(
     var showRenameActionFor: Video? by rememberSaveable { mutableStateOf(value = null) }
     var showDeleteVideosConfirmation by rememberSaveable { mutableStateOf(value = false) }
     var savedCrateFolderPath by rememberSaveable { mutableStateOf<String?>(value = null) }
+    val effectiveViewMode = if (state.preferences.mediaViewMode == MediaViewMode.VIDEOS) {
+        MediaViewMode.VIDEOS
+    } else {
+        MediaViewMode.FOLDERS
+    }
     val showCrateView = true
 
     val mediaHolder = (state.mediaDataState as? DataState.Success)?.value
@@ -497,7 +505,7 @@ internal fun MediaPickerScreenContent(
                         ) {
                             NoVideosFound(contentPadding = updatedScaffoldPadding)
                         } else {
-                            if (showCrateView && state.folderName == null && state.preferences.mediaViewMode == MediaViewMode.FOLDERS && mediaHolder.folders.isNotEmpty()) {
+                            if (showCrateView && state.folderName == null && effectiveViewMode == MediaViewMode.FOLDERS && mediaHolder.folders.isNotEmpty()) {
                                 val bottomReserved = scaffoldPadding.calculateBottomPadding() + navigationBottomPadding
                                 val folders = mediaHolder.folders
                                 val initialIndex = remember(folders.isNotEmpty()) {
@@ -598,7 +606,7 @@ internal fun MediaPickerScreenContent(
                     }
                     val isShowingCrate = state.folderName == null &&
                         showCrateView &&
-                        state.preferences.mediaViewMode == MediaViewMode.FOLDERS &&
+                        effectiveViewMode == MediaViewMode.FOLDERS &&
                         state.mediaDataState.value?.folders?.isNotEmpty() == true
                     if (isTv || isShowingCrate) {
                         successContent()
@@ -648,11 +656,28 @@ internal fun MediaPickerScreenContent(
         selectionManager.exitSelectionMode()
     }
 
-    if (showQuickSettingsDialog) {
-        QuickSettingsDialog(
-            applicationPreferences = state.preferences,
+    val hasTopLevelOverlay = LocalHasTopLevelOverlay.current
+    val setTopLevelOverlay = LocalTopLevelOverlaySetter.current
+    if (hasTopLevelOverlay) {
+        LaunchedEffect(showQuickSettingsDialog, state.preferences) {
+            setTopLevelOverlay {
+                LibraryViewSheet(
+                    isOpen = showQuickSettingsDialog,
+                    preferences = state.preferences,
+                    onUpdatePreferences = { onAction(MediaPickerAction.UpdateMenu(preferences = it)) },
+                    onDismiss = { showQuickSettingsDialog = false },
+                )
+            }
+        }
+        DisposableEffect(Unit) {
+            onDispose { setTopLevelOverlay(null) }
+        }
+    } else {
+        LibraryViewSheet(
+            isOpen = showQuickSettingsDialog,
+            preferences = state.preferences,
+            onUpdatePreferences = { onAction(MediaPickerAction.UpdateMenu(preferences = it)) },
             onDismiss = { showQuickSettingsDialog = false },
-            updatePreferences = { onAction(MediaPickerAction.UpdateMenu(preferences = it)) },
         )
     }
 

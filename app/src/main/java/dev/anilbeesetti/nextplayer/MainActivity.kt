@@ -72,8 +72,10 @@ import dev.anilbeesetti.nextplayer.core.common.service.system.SystemService
 import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
 import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.components.DeskBackground
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalHasTopLevelOverlay
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelOverlaySetter
 import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavInsetDp
 import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
@@ -211,10 +213,12 @@ class MainActivity : FragmentActivity() {
                     val topLevelFabStates =
                         remember { mutableStateMapOf<String, TopLevelFabState>() }
                     var showTopLevelBottomBar by remember { mutableStateOf(value = true) }
+                    var topLevelOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(value = null) }
                     NavigationLayout(
                         state = navState,
                         fabStates = topLevelFabStates,
                         showBottomBar = showTopLevelBottomBar,
+                        overlay = topLevelOverlay,
                     ) { layoutPaddingValues ->
                         val railPadding = layoutPaddingValues.calculateStartPadding(
                             LocalLayoutDirection.current,
@@ -251,6 +255,8 @@ class MainActivity : FragmentActivity() {
                             LocalNavigationBottomPadding provides
                                 layoutPaddingValues.calculateBottomPadding(),
                             LocalNavigationRailPadding provides railPadding,
+                            LocalHasTopLevelOverlay provides true,
+                            LocalTopLevelOverlaySetter provides { topLevelOverlay = it },
                             LocalTopLevelBottomBarVisibleSetter provides
                                 { showTopLevelBottomBar = it },
                             LocalTopLevelFabSetter provides { key, state ->
@@ -301,6 +307,7 @@ fun NavigationLayout(
     state: TopLevelNavState,
     fabStates: SnapshotStateMap<String, TopLevelFabState>,
     showBottomBar: Boolean,
+    overlay: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val isTv = LocalContext.current.isTelevision
@@ -456,6 +463,8 @@ fun NavigationLayout(
                 }
             }
         }
+
+        overlay?.invoke()
     }
 }
 
