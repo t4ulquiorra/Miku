@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -814,34 +815,41 @@ private fun SortInBarRow(
                 } else {
                     Modifier
                 },
-            )
-            .tvFocusRing(shape = RoundedCornerShape((4f * scale).dp))
-            .semantics { contentDescription = "Sort: $sortName $dirLabel" }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
             ),
     ) {
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = StripSortValueInk, fontWeight = FontWeight.ExtraBold)) {
-                    append(sortName)
-                }
-                append(" ")
-                withStyle(SpanStyle(color = PrototypeInkPaper, fontWeight = FontWeight.Bold)) {
-                    append(dirLabel)
-                }
-                withStyle(SpanStyle(color = StripSortValueInk, fontWeight = FontWeight.Bold)) {
-                    append("  $arrow")
-                }
-            },
-            fontFamily = JetBrainsMono,
-            fontSize = (10f * scale).sp,
-            letterSpacing = 0.14.em,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .requiredHeightIn(min = 40.dp)
+                .tvFocusRing(shape = RoundedCornerShape((4f * scale).dp))
+                .semantics { contentDescription = "Sort: $sortName $dirLabel" }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 8.dp),
+        ) {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = StripSortValueInk, fontWeight = FontWeight.ExtraBold)) {
+                        append(sortName)
+                    }
+                    append(" ")
+                    withStyle(SpanStyle(color = PrototypeInkPaper, fontWeight = FontWeight.Bold)) {
+                        append(dirLabel)
+                    }
+                    withStyle(SpanStyle(color = StripSortValueInk, fontWeight = FontWeight.Bold)) {
+                        append("  $arrow")
+                    }
+                },
+                fontFamily = JetBrainsMono,
+                fontSize = (10f * scale).sp,
+                letterSpacing = 0.14.em,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
