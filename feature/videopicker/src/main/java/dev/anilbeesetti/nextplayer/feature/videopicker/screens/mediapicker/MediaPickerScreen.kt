@@ -238,49 +238,41 @@ internal fun MediaPickerScreenContent(
     val selectedItemsSize = selectionManager.selectionItems.size
     val totalItemsSize =
         (state.mediaDataState as? DataState.Success)?.value?.run { folders.size + videos.size } ?: 0
+    var showSortCard by rememberSaveable { mutableStateOf(value = false) }
+    LaunchedEffect(selectionManager.isInSelectionMode, state.folderName) {
+        if (selectionManager.isInSelectionMode) showSortCard = false
+    }
 
     Scaffold(
         topBar = {
             if (!selectionManager.isInSelectionMode) {
                 val backContentDesc = stringResource(id = R.string.navigate_up)
                 val loadedHolder = (state.mediaDataState as? DataState.Success)?.value
-                val insideCountSummary = if (state.folderName != null && loadedHolder != null) {
-                    val subFolders = loadedHolder.folders.size
-                    val videos = loadedHolder.videos.size
-                    when {
-                        subFolders > 0 -> "$subFolders ${if (subFolders == 1) "FOLDER" else "FOLDERS"} · $videos ${if (videos == 1) "VIDEO" else "VIDEOS"}"
-                        videos > 0 -> "$videos ${if (videos == 1) "VIDEO" else "VIDEOS"}"
-                        else -> null
-                    }
-                } else {
-                    null
-                }
-                val insideDurationSummary = if (
-                    state.folderName != null &&
-                    loadedHolder != null &&
-                    loadedHolder.folders.isEmpty() &&
-                    loadedHolder.videos.isNotEmpty()
-                ) {
-                    val totalMs = loadedHolder.videos.sumOf { it.duration }
-                    if (totalMs > 0L) Utils.formatDurationMillis(totalMs) else null
-                } else {
-                    null
-                }
                 CrateHomeTopBar(
                     folderCount = mediaHolder?.folders?.size,
                     recentlyPlayedVideo = state.recentlyPlayedVideo,
                     sortBy = state.preferences.sortBy,
                     sortOrder = state.preferences.sortOrder,
                     onResumeClick = onFabClick,
-                    onSearchClick = { onAction(MediaPickerAction.OnSearchClick) },
-                    onQuickSettingsClick = { showQuickSettingsDialog = true },
+                    onSearchClick = {
+                        showSortCard = false
+                        onAction(MediaPickerAction.OnSearchClick)
+                    },
+                    onQuickSettingsClick = {
+                        showSortCard = false
+                        showQuickSettingsDialog = true
+                    },
                     folderName = state.folderName,
                     folderPath = state.folderPath,
-                    insideCountSummary = insideCountSummary,
-                    insideDurationSummary = insideDurationSummary,
+                    insideVideoCount = if (state.folderName != null) loadedHolder?.videos?.size else null,
+                    isSortCardOpen = showSortCard,
+                    onSortRowClick = { showSortCard = !showSortCard },
                     backContentDescription = backContentDesc,
                     onBackClick = if (state.folderName != null) {
-                        { onAction(MediaPickerAction.OnNavigateUpClick) }
+                        {
+                            showSortCard = false
+                            onAction(MediaPickerAction.OnNavigateUpClick)
+                        }
                     } else {
                         null
                     },
@@ -628,6 +620,26 @@ internal fun MediaPickerScreenContent(
                         ) { successContent() }
                     }
                 }
+            }
+
+            if (!selectionManager.isInSelectionMode) {
+                CrateSortCard(
+                    isOpen = showSortCard,
+                    sortBy = state.preferences.sortBy,
+                    sortOrder = state.preferences.sortOrder,
+                    topReserved = topReserved,
+                    onSelectSort = { sortBy, sortOrder ->
+                        onAction(
+                            MediaPickerAction.UpdateMenu(
+                                preferences = state.preferences.copy(
+                                    sortBy = sortBy,
+                                    sortOrder = sortOrder,
+                                ),
+                            ),
+                        )
+                    },
+                    onDismiss = { showSortCard = false },
+                )
             }
         }
     }

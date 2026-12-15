@@ -10,6 +10,10 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.Shader
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -63,16 +68,23 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,6 +94,7 @@ import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.model.Sort
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
+import dev.anilbeesetti.nextplayer.core.ui.components.rememberAnimationsEnabled
 import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
 import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesque
 import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
@@ -99,6 +112,11 @@ private val StripKeyPressBg = Color(0x141A150C)
 private val StripSortLabelInk = Color(0xFF4A3E26)
 private val StripSortValueInk = Color(0xFF8A2A0C)
 private val StripSortBorderColor = Color(0x521A150C)
+private val ResumeRed = Color(0xFFB5330F)
+private val ResumeTrack = Color(0x331A150C)
+private val ResumeLabelInk = Color(0xFF6B5F3E)
+private val FolderKeyFill = Color(0xFFCDBF98)
+private val SortCardEasing = CubicBezierEasing(0.3f, 1.2f, 0.4f, 1f)
 private val SegInactiveTop = Color(0xFF221E15)
 private val SegInactiveBottom = Color(0xFF1B1812)
 private val KeyBorder = Color(0xFF2E2819)
@@ -195,8 +213,9 @@ fun CrateHomeTopBar(
     sortOrder: Sort.Order = Sort.Order.ASCENDING,
     folderName: String? = null,
     folderPath: String? = null,
-    insideCountSummary: String? = null,
-    insideDurationSummary: String? = null,
+    insideVideoCount: Int? = null,
+    isSortCardOpen: Boolean = false,
+    onSortRowClick: () -> Unit = onQuickSettingsClick,
     backContentDescription: String = "Navigate up",
     onBackClick: (() -> Unit)? = null,
 ) {
@@ -230,7 +249,7 @@ fun CrateHomeTopBar(
                 .drawWithCache {
                     val wPx = size.width.toInt().coerceAtLeast(1)
                     val hPx = size.height.toInt().coerceAtLeast(1)
-                    val bmp = PaperStripCache.renderStrip(wPx, hPx, sc, density.density)
+                    val bmp = PaperStripCache.renderStrip(wPx, hPx, sc, density.density, compact)
                     onDrawBehind {
                         drawImage(bmp)
                     }
@@ -350,7 +369,13 @@ fun CrateHomeTopBar(
 
                     val subtitlePlaceable = if (hasSubtitle) {
                         val subText = if (isInside) {
-                            folderPath.orEmpty()
+                            val base = folderPath.orEmpty()
+                            if (insideVideoCount != null && insideVideoCount > 0) {
+                                val unit = if (insideVideoCount == 1) "VIDEO" else "VIDEOS"
+                                "$base · $insideVideoCount $unit"
+                            } else {
+                                base
+                            }
                         } else {
                             "LIBRARY · $folderCount ${if (folderCount == 1) "FOLDER" else "FOLDERS"}"
                         }
@@ -404,6 +429,7 @@ fun CrateHomeTopBar(
                     }
                     val ticketAvailWidthPx = (availW - backW - leftBlockW - keysPlaceable.width).coerceAtLeast(0)
 
+                    val ticketWidthDp = ticketAvailWidthPx / density.density
                     val chosenTicket = when (decision.ticketMode) {
                         TopBarTicketMode.FULL, TopBarTicketMode.DISC_TIME -> if (!isInside && recentlyPlayedVideo != null) {
                             subcompose("ticket_final") {
@@ -412,6 +438,7 @@ fun CrateHomeTopBar(
                                     compact = compact,
                                     isNarrow380 = isNarrow380,
                                     scale = sc,
+                                    ticketWidthDp = ticketWidthDp,
                                     discTimeOnly = decision.ticketMode == TopBarTicketMode.DISC_TIME,
                                     onClick = onResumeClick,
                                 )
@@ -457,10 +484,10 @@ fun CrateHomeTopBar(
                     SortInBarRow(
                         sortBy = sortBy,
                         sortOrder = sortOrder,
+                        compact = compact,
                         scale = sc,
-                        insideCountSummary = if (isInside) insideCountSummary else null,
-                        insideDurationSummary = if (isInside) insideDurationSummary else null,
-                        onClick = onQuickSettingsClick,
+                        isSortCardOpen = isSortCardOpen,
+                        onClick = onSortRowClick,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
@@ -531,112 +558,12 @@ private fun DashedVerticalDivider(compact: Boolean, scale: Float) {
 }
 
 @Composable
-private fun StampedPlayDisc(compact: Boolean, scale: Float) {
-    val discSize = ((if (compact) 24f else 30f) * scale).dp
-    val triSize = ((if (compact) 12f else 15f) * scale).dp
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(discSize)
-            .graphicsLayer { rotationZ = -5f }
-            .drawBehind {
-                val r = (5f * scale).dp.toPx()
-                val sw = (2f * scale).dp.toPx()
-                drawRoundRect(
-                    color = PrototypeStamp,
-                    topLeft = Offset(sw / 2f, sw / 2f),
-                    size = Size(size.width - sw, size.height - sw),
-                    cornerRadius = CornerRadius(r, r),
-                    style = Stroke(width = sw),
-                )
-                val inset = (2f * scale).dp.toPx() + sw / 2f
-                val innerR = (2f * scale).dp.toPx()
-                val dash = (2.5f * scale).dp.toPx()
-                drawRoundRect(
-                    color = PrototypeStamp.copy(alpha = 0.60f),
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                    cornerRadius = CornerRadius(innerR, innerR),
-                    style = Stroke(
-                        width = (1f * scale).dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f),
-                    ),
-                )
-            },
-    ) {
-        Canvas(
-            modifier = Modifier
-                .padding(start = (1f * scale).dp)
-                .size(triSize),
-        ) {
-            val tri = Path().apply {
-                moveTo(size.width * 0.22f, size.height * 0.14f)
-                lineTo(size.width * 0.88f, size.height * 0.50f)
-                lineTo(size.width * 0.22f, size.height * 0.86f)
-                close()
-            }
-            drawPath(tri, PrototypeStamp)
-        }
-    }
-}
-
-@Composable
-private fun RulerProgressBar(progress: Float, scale: Float) {
-    val clamped = progress.coerceIn(0f, 1f)
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height((8f * scale).dp),
-    ) {
-        val w = size.width
-        val h = size.height
-        val tickW = (1f * scale).dp.toPx()
-        val step = (4f * scale).dp.toPx()
-        val tickH = (4f * scale).dp.toPx()
-        val lineH = (1f * scale).dp.toPx()
-        val playedW = w * clamped
-        val bgTickColor = PrototypeInkPaper.copy(alpha = 0.45f)
-        val bgLineColor = PrototypeInkPaper.copy(alpha = 0.50f)
-
-        drawRect(
-            color = bgLineColor,
-            topLeft = Offset(0f, h - lineH),
-            size = Size(w, lineH),
-        )
-
-        var x = 0f
-        while (x < w) {
-            val isPlayed = x <= playedW
-            drawRect(
-                color = if (isPlayed) PrototypeStamp else bgTickColor,
-                topLeft = Offset(x, h - tickH),
-                size = Size(tickW, tickH),
-            )
-            x += step
-        }
-
-        if (playedW > 0f) {
-            drawRect(
-                color = PrototypeStamp,
-                topLeft = Offset(0f, h - lineH),
-                size = Size(playedW, lineH),
-            )
-            val headW = (2f * scale).dp.toPx()
-            drawRect(
-                color = PrototypeStamp,
-                topLeft = Offset((playedW - headW).coerceAtLeast(0f), 0f),
-                size = Size(headW, h),
-            )
-        }
-    }
-}
-
-@Composable
 private fun FlatResumeTicket(
     video: Video,
     compact: Boolean,
     isNarrow380: Boolean,
     scale: Float,
+    ticketWidthDp: Float,
     discTimeOnly: Boolean,
     onClick: () -> Unit,
 ) {
@@ -646,10 +573,19 @@ private fun FlatResumeTicket(
     val progress = if (pos != null && pos > 0L && dur > 0L) {
         (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
     } else {
+        0f
+    }
+    val posText = if (pos != null && pos > 0L) Utils.formatDurationMillis(pos) else "0:00"
+    val remText = if (dur > 0L) {
+        val rem = (dur - (pos ?: 0L)).coerceAtLeast(0L)
+        "${Utils.formatDurationMillis(rem)} LEFT"
+    } else {
         null
     }
-    val timeText = if (pos != null && pos > 0L) Utils.formatDurationMillis(pos) else "0:00"
-    val resumeLabel = if (pos != null && pos > 0L) "RESUME · $timeText" else "RESUME"
+    val mkSp = (if (compact) 19f else 24f) * scale
+    val titleFs = minOf(mkSp * 0.82f, ((ticketWidthDp - 30f) / 19.5f)).coerceAtLeast(11f)
+    val labelFs = (titleFs * 0.55f).coerceIn(8f, 10.5f * scale)
+    val showContinueWords = ticketWidthDp >= 430f * scale
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -666,7 +602,7 @@ private fun FlatResumeTicket(
         if (discTimeOnly) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((10f * scale).dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .weight(1f)
                     .padding(
@@ -674,9 +610,11 @@ private fun FlatResumeTicket(
                         end = (4f * scale).dp,
                     ),
             ) {
-                StampedPlayDisc(compact = compact, scale = scale)
                 Text(
-                    text = timeText,
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = ResumeRed)) { append("▶ ") }
+                        append(posText)
+                    },
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold,
                     fontSize = (13f * scale).sp,
@@ -686,44 +624,143 @@ private fun FlatResumeTicket(
                     softWrap = false,
                 )
             }
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((10f * scale).dp),
+        } else if (compact) {
+            // Landscape phone: two rows (title with ▶ time + remaining on row 1, thin 3dp bar on row 2)
+            Column(
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .weight(1f)
                     .padding(
-                        start = ((if (isNarrow380) 8f else 12f) * scale).dp,
+                        start = (6f * scale).dp,
                         end = (8f * scale).dp,
                     ),
             ) {
-                StampedPlayDisc(compact = compact, scale = scale)
-                Column(
-                    verticalArrangement = Arrangement.spacedBy((2f * scale).dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = (8f * scale).dp),
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = resumeLabel,
-                        fontFamily = JetBrainsMono,
-                        fontSize = (8.5f * scale).sp,
-                        letterSpacing = 0.18.em,
-                        color = PrototypeInkPaper.copy(alpha = 0.68f),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Text(
-                        text = video.displayName,
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = ResumeRed,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (titleFs * 0.6f).sp,
+                                    letterSpacing = 0.12.em,
+                                ),
+                            ) {
+                                append("▶ $posText   ")
+                            }
+                            append(video.displayName)
+                        },
                         fontFamily = BricolageGrotesque,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = ((if (compact) 11f else 12.5f) * scale).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = titleFs.sp,
+                        letterSpacing = (-0.015).em,
                         color = PrototypeInkPaper,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    if (progress != null) {
-                        RulerProgressBar(progress = progress, scale = scale)
+                    if (remText != null) {
+                        Text(
+                            text = remText,
+                            fontFamily = JetBrainsMono,
+                            fontSize = labelFs.sp,
+                            letterSpacing = 0.14.em,
+                            color = ResumeLabelInk,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 5.dp)
+                        .height(3.dp)
+                        .background(ResumeTrack),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress)
+                                .background(ResumeRed),
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = (6f * scale).dp,
+                        end = (8f * scale).dp,
+                    ),
+            ) {
+                Text(
+                    text = video.displayName,
+                    fontFamily = BricolageGrotesque,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = titleFs.sp,
+                    letterSpacing = (-0.015).em,
+                    color = PrototypeInkPaper,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = (5f * scale).dp, bottom = (4f * scale).dp)
+                        .height((3f * scale).dp)
+                        .background(ResumeTrack),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress)
+                                .background(ResumeRed),
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = ResumeRed)) { append("▶ ") }
+                            if (showContinueWords) {
+                                append("CONTINUE FROM ")
+                            }
+                            append(posText)
+                        },
+                        fontFamily = JetBrainsMono,
+                        fontSize = labelFs.sp,
+                        letterSpacing = 0.14.em,
+                        color = ResumeLabelInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (remText != null) {
+                        Spacer(modifier = Modifier.width((10f * scale).dp))
+                        Text(
+                            text = remText,
+                            fontFamily = JetBrainsMono,
+                            fontSize = labelFs.sp,
+                            letterSpacing = 0.14.em,
+                            color = ResumeLabelInk,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }
@@ -735,15 +772,15 @@ private fun FlatResumeTicket(
 private fun SortInBarRow(
     sortBy: Sort.By,
     sortOrder: Sort.Order,
+    compact: Boolean,
     scale: Float,
-    insideCountSummary: String?,
-    insideDurationSummary: String?,
+    isSortCardOpen: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sortName = when (sortBy) {
         Sort.By.TITLE -> "TITLE"
-        Sort.By.LENGTH -> "DURATION"
+        Sort.By.LENGTH -> "LENGTH"
         Sort.By.DATE -> "DATE"
         Sort.By.SIZE -> "SIZE"
         Sort.By.PATH -> "LOCATION"
@@ -754,158 +791,57 @@ private fun SortInBarRow(
         Sort.By.DATE -> if (sortOrder == Sort.Order.ASCENDING) "OLD → NEW" else "NEW → OLD"
         Sort.By.SIZE -> if (sortOrder == Sort.Order.ASCENDING) "SMALL → LARGE" else "LARGE → SMALL"
     }
+    val arrow = if (isSortCardOpen) "▴" else "▾"
 
-    val rowModifier = modifier
-        .drawBehind {
-            val dot = (1.5f * scale).dp.toPx()
-            val gap = (2.5f * scale).dp.toPx()
-            val sw = (1.5f * scale).dp.toPx()
-            drawLine(
-                color = StripSortBorderColor,
-                start = Offset(0f, sw / 2f),
-                end = Offset(size.width, sw / 2f),
-                strokeWidth = sw,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dot, gap), 0f),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+        modifier = modifier
+            .then(
+                if (!compact) {
+                    Modifier.drawBehind {
+                        val dot = (1.5f * scale).dp.toPx()
+                        val gap = (2.5f * scale).dp.toPx()
+                        val sw = (1.5f * scale).dp.toPx()
+                        drawLine(
+                            color = StripSortBorderColor,
+                            start = Offset(0f, sw / 2f),
+                            end = Offset(size.width, sw / 2f),
+                            strokeWidth = sw,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dot, gap), 0f),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
             )
-        }
-        .tvFocusRing(shape = RoundedCornerShape((4f * scale).dp))
-        .semantics { contentDescription = "Sort: $sortName $dirLabel" }
-        .clickable(onClick = onClick)
-
-    if (insideCountSummary == null) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = rowModifier,
-        ) {
-            Text(
-                text = "SORT",
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = (9.5f * scale).sp,
-                letterSpacing = 0.16.em,
-                color = StripSortLabelInk,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
-            ) {
-                Text(
-                    text = sortName,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = (10f * scale).sp,
-                    letterSpacing = 0.14.em,
-                    color = StripSortValueInk,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Text(
-                    text = dirLabel,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (10f * scale).sp,
-                    letterSpacing = 0.14.em,
-                    color = PrototypeInkPaper,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-        return
-    }
-
-    val fullLeft = if (insideDurationSummary != null) {
-        "$insideCountSummary · $insideDurationSummary"
-    } else {
-        insideCountSummary
-    }
-    val shortLeft = insideCountSummary
-
-    SubcomposeLayout(modifier = rowModifier) { constraints ->
-        val maxW = constraints.maxWidth
-        val rowH = constraints.maxHeight
-        val loose = Constraints(maxHeight = rowH)
-
-        val rightPlaceable = subcompose("sort_right") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
-            ) {
-                Text(
-                    text = "SORT",
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (9.5f * scale).sp,
-                    letterSpacing = 0.16.em,
-                    color = StripSortLabelInk,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Text(
-                    text = sortName,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = (10f * scale).sp,
-                    letterSpacing = 0.14.em,
-                    color = StripSortValueInk,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Text(
-                    text = dirLabel,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (10f * scale).sp,
-                    letterSpacing = 0.14.em,
-                    color = PrototypeInkPaper,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }.single().measure(loose)
-
-        val gapPx = (8f * scale).dp.roundToPx()
-        val availLeftW = (maxW - rightPlaceable.width - gapPx).coerceAtLeast(0)
-
-        fun measureLeft(key: String, text: String, trackingEm: Float, maxWidth: Int = Constraints.Infinity) =
-            subcompose(key) {
-                Text(
-                    text = text,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (9.5f * scale).sp,
-                    letterSpacing = trackingEm.em,
-                    color = StripSortLabelInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }.single().measure(Constraints(maxWidth = maxWidth, maxHeight = rowH))
-
-        var chosenLeft = measureLeft("left_full", fullLeft, 0.16f)
-        if (chosenLeft.width > availLeftW && insideDurationSummary != null) {
-            chosenLeft = measureLeft("left_nodur", shortLeft, 0.16f)
-        }
-        if (chosenLeft.width > availLeftW) {
-            chosenLeft = measureLeft("left_tight_06", shortLeft, 0.06f)
-        }
-        if (chosenLeft.width > availLeftW) {
-            chosenLeft = measureLeft("left_tight_02", shortLeft, 0.02f)
-        }
-        if (chosenLeft.width > availLeftW) {
-            chosenLeft = measureLeft("left_ellip", shortLeft, 0.02f, maxWidth = availLeftW)
-        }
-
-        layout(maxW, rowH) {
-            val leftY = ((rowH - chosenLeft.height) / 2).coerceAtLeast(0)
-            chosenLeft.placeRelative(0, leftY)
-
-            val rightX = (maxW - rightPlaceable.width).coerceAtLeast(0)
-            val rightY = ((rowH - rightPlaceable.height) / 2).coerceAtLeast(0)
-            rightPlaceable.placeRelative(rightX, rightY)
-        }
+            .tvFocusRing(shape = RoundedCornerShape((4f * scale).dp))
+            .semantics { contentDescription = "Sort: $sortName $dirLabel" }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = StripSortValueInk, fontWeight = FontWeight.ExtraBold)) {
+                    append(sortName)
+                }
+                append(" ")
+                withStyle(SpanStyle(color = PrototypeInkPaper, fontWeight = FontWeight.Bold)) {
+                    append(dirLabel)
+                }
+                withStyle(SpanStyle(color = StripSortValueInk, fontWeight = FontWeight.Bold)) {
+                    append("  $arrow")
+                }
+            },
+            fontFamily = JetBrainsMono,
+            fontSize = (10f * scale).sp,
+            letterSpacing = 0.14.em,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -1000,53 +936,74 @@ private fun SearchLineIcon(size: Dp, scale: Float) {
 
 @Composable
 private fun QuickSettingsLineIcon(size: Dp, scale: Float) {
-    // Prototype SVG (views3.html:1003):
-    // <path d="M10 3.5h4a1 1 0 0 1 1 1V9H9V4.5a1 1 0 0 1 1-1z"/>
-    // <path d="M5 9h14v5H5zM4 17.5h16"/><path d="M7 21h2M11 21h2M15 21h2"/>
-    Canvas(modifier = Modifier.size(size)) {
-        val sx = this.size.width / 24f
+    // Prototype SVG (views3.html:2405): folder with sliders
+    // <path d="M2 6.5a2 2 0 0 1 2-2h5.5l2.2 2.4H24a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>
+    // <path d="M7 12.6h14M7 16.6h14"/>
+    // <circle cx="16.5" cy="12.6" r="1.7" style="fill:var(--kf,#D6C8A1)"/>
+    // <circle cx="11" cy="16.6" r="1.7" style="fill:var(--kf,#D6C8A1)"/>
+    val w = size * (27f / 21f)
+    val h = w * (24f / 28f)
+    Canvas(modifier = Modifier.size(width = w, height = h)) {
+        val sx = this.size.width / 28f
         val sy = this.size.height / 24f
         val stroke = Stroke(
-            width = (1.8f * scale).dp.toPx(),
+            width = (1.9f * scale).dp.toPx(),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
         )
-        val tabPath = Path().apply {
-            moveTo(9f * sx, 9f * sy)
-            lineTo(9f * sx, 4.5f * sy)
+        val folderPath = Path().apply {
+            moveTo(2f * sx, 6.5f * sy)
             arcTo(
-                rect = Rect(9f * sx, 3.5f * sy, 11f * sx, 5.5f * sy),
+                rect = Rect(2f * sx, 4.5f * sy, 6f * sx, 8.5f * sy),
                 startAngleDegrees = 180f,
                 sweepAngleDegrees = 90f,
                 forceMoveTo = false,
             )
-            lineTo(14f * sx, 3.5f * sy)
+            lineTo(9.5f * sx, 4.5f * sy)
+            lineTo(11.7f * sx, 6.9f * sy)
+            lineTo(24f * sx, 6.9f * sy)
             arcTo(
-                rect = Rect(13f * sx, 3.5f * sy, 15f * sx, 5.5f * sy),
+                rect = Rect(22f * sx, 6.9f * sy, 26f * sx, 10.9f * sy),
                 startAngleDegrees = 270f,
                 sweepAngleDegrees = 90f,
                 forceMoveTo = false,
             )
-            lineTo(15f * sx, 9f * sy)
+            lineTo(26f * sx, 19f * sy)
+            arcTo(
+                rect = Rect(22f * sx, 17f * sy, 26f * sx, 21f * sy),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(4f * sx, 21f * sy)
+            arcTo(
+                rect = Rect(2f * sx, 17f * sy, 6f * sx, 21f * sy),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            close()
         }
-        drawPath(tabPath, PrototypeInkPaper, style = stroke)
-        drawRect(
-            color = PrototypeInkPaper,
-            topLeft = Offset(5f * sx, 9f * sy),
-            size = Size(14f * sx, 5f * sy),
-            style = stroke,
-        )
-        drawLine(PrototypeInkPaper, Offset(4f * sx, 17.5f * sy), Offset(20f * sx, 17.5f * sy), stroke.width, StrokeCap.Round)
-        drawLine(PrototypeInkPaper, Offset(7f * sx, 21f * sy), Offset(9f * sx, 21f * sy), stroke.width, StrokeCap.Round)
-        drawLine(PrototypeInkPaper, Offset(11f * sx, 21f * sy), Offset(13f * sx, 21f * sy), stroke.width, StrokeCap.Round)
-        drawLine(PrototypeInkPaper, Offset(15f * sx, 21f * sy), Offset(17f * sx, 21f * sy), stroke.width, StrokeCap.Round)
+        drawPath(folderPath, PrototypeInkPaper, style = stroke)
+        drawLine(PrototypeInkPaper, Offset(7f * sx, 12.6f * sy), Offset(21f * sx, 12.6f * sy), stroke.width, StrokeCap.Round)
+        drawLine(PrototypeInkPaper, Offset(7f * sx, 16.6f * sy), Offset(21f * sx, 16.6f * sy), stroke.width, StrokeCap.Round)
+        drawCircle(FolderKeyFill, radius = 1.7f * sx, center = Offset(16.5f * sx, 12.6f * sy))
+        drawCircle(PrototypeInkPaper, radius = 1.7f * sx, center = Offset(16.5f * sx, 12.6f * sy), style = stroke)
+        drawCircle(FolderKeyFill, radius = 1.7f * sx, center = Offset(11f * sx, 16.6f * sy))
+        drawCircle(PrototypeInkPaper, radius = 1.7f * sx, center = Offset(11f * sx, 16.6f * sy), style = stroke)
     }
 }
 
 private object PaperStripCache {
     private var grainTile: Bitmap? = null
 
-    fun renderStrip(widthPx: Int, heightPx: Int, scale: Float, density: Float): ImageBitmap {
+    fun renderStrip(
+        widthPx: Int,
+        heightPx: Int,
+        scale: Float,
+        density: Float,
+        compact: Boolean,
+    ): ImageBitmap {
         val blurPx = (6f * scale * density).coerceAtLeast(1f)
         val dyPx = 2.5f * scale * density
         val shadowPadPx = ceil(blurPx + dyPx + 2f * density).toInt().coerceAtLeast(0)
@@ -1055,35 +1012,59 @@ private object PaperStripCache {
         val w = widthPx.toFloat()
         val h = heightPx.toFloat()
 
-        // Build top-rounded (14dp) + scalloped-bottom clip path
+        // Seeded PRNG (Park-Miller LCG, seed = 5) from views3.html:2376
+        var seed = 5L
+        fun nextRand(): Float {
+            seed = (seed * 16807L) % 2147483647L
+            return (seed - 1L).toFloat() / 2147483646f
+        }
+
+        // Torn, sloped bottom edge in 1000 x 100 normalized space (views3.html:2377-2381)
+        val lo = 71f
+        val hi = 96.5f
+        val a1 = 1.6f
+        val p1 = 120f
+        val a2 = 1f
+        val p2 = 41f
+        val j = 1.5f
+        val pts = ArrayList<Pair<Float, Float>>(75)
+        var xNorm = 0
+        while (xNorm <= 1000) {
+            val t = minOf(1f, xNorm / 560f)
+            val sl = lo + (hi - lo) * t.pow(1.25f)
+            val y = sl + sin(xNorm / p1) * a1 + sin(xNorm / p2 + 1.3f) * a2 + (nextRand() - 0.5f) * 2f * j
+            pts.add(xNorm.toFloat() to minOf(99.5f, y))
+            xNorm += 14
+        }
+        pts.add(1000f to pts.last().second)
+
+        fun yAt(x: Float): Float {
+            for (i in 1 until pts.size) {
+                if (pts[i].first >= x) {
+                    val a = pts[i - 1]
+                    val b = pts[i]
+                    val denom = (b.first - a.first).let { if (it == 0f) 1f else it }
+                    val frac = (x - a.first) / denom
+                    return a.second + (b.second - a.second) * frac
+                }
+            }
+            return pts.last().second
+        }
+
         val rTop = 14f * density
-        val cellW = 20f * scale * density
-        val cellMid = 10f * scale * density
-        val scallopR = 5.5f * scale * density
         val clipPath = AndroidPath().apply {
             moveTo(0f, rTop)
             arcTo(RectF(0f, 0f, rTop * 2f, rTop * 2f), 180f, 90f, false)
             lineTo(w - rTop, 0f)
             arcTo(RectF(w - rTop * 2f, 0f, w, rTop * 2f), 270f, 90f, false)
-            lineTo(w, h)
-            val count = ceil(w / cellW).toInt()
-            for (i in count - 1 downTo 0) {
-                val cx = i * cellW + cellMid
-                if (cx - scallopR < w && cx + scallopR > 0f) {
-                    lineTo((cx + scallopR).coerceAtMost(w), h)
-                    arcTo(
-                        RectF(cx - scallopR, h - scallopR, cx + scallopR, h + scallopR),
-                        0f,
-                        -180f,
-                        false,
-                    )
-                }
+            lineTo(w, pts.last().second * h / 100f)
+            for (i in pts.size - 1 downTo 0) {
+                lineTo(pts[i].first * w / 1000f, pts[i].second * h / 100f)
             }
-            lineTo(0f, h)
             close()
         }
 
-        // 0. Cached scalloped cast shadow (~6dp*s blur, ~25% black outside scallop, 2.5dp*s down offset) under the strip
+        // 0. Cached torn-edge cast shadow (~6dp*s blur, ~25% black outside edge, 2.5dp*s down offset)
         val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             color = 0x66000000
             maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
@@ -1155,6 +1136,114 @@ private object PaperStripCache {
         bevelPaint.color = 0x473C2A0E // rgba(60,42,14,.28)
         c.drawRect(0f, h - 2f * scale * density, w, h, bevelPaint)
 
+        // 5. Seeded crack marks along the torn strip (views3.html:2388-2400)
+        val crackDarkPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            color = 0x994A331A.toInt() // #4a331a at .6
+            strokeWidth = 1.1f * density
+            strokeCap = AndroidPaint.Cap.ROUND
+            strokeJoin = AndroidPaint.Join.ROUND
+        }
+        val crackLightPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            color = 0x80F3E7C8.toInt() // #f3e7c8 at .5
+            strokeWidth = 1.0f * density
+            strokeCap = AndroidPaint.Cap.ROUND
+            strokeJoin = AndroidPaint.Join.ROUND
+        }
+        fun drawCrack(x0: Float, y0: Float, ang: Float, len: Float, n: Int, br: Boolean, drawIt: Boolean) {
+            var cx = x0
+            var cy = y0
+            val mainPath = AndroidPath().apply { moveTo(cx * w / 1000f, cy * h / 100f) }
+            val fullPath = AndroidPath().apply { moveTo(cx * w / 1000f, cy * h / 100f) }
+            for (i in 1..n) {
+                val a = ang + (nextRand() - 0.5f) * 0.9f
+                val l = len / n
+                cx += cos(a) * l * 1.25f
+                cy += sin(a) * l
+                val px = cx * w / 1000f
+                val py = cy * h / 100f
+                mainPath.lineTo(px, py)
+                fullPath.lineTo(px, py)
+                if (br && i % 2 == 1 && nextRand() > 0.25f) {
+                    val ba = a + (if (nextRand() > 0.5f) 0.8f else -0.8f)
+                    val bx = (cx + cos(ba) * l * 1.4f) * w / 1000f
+                    val by = (cy + sin(ba) * l * 1.1f) * h / 100f
+                    fullPath.moveTo(px, py)
+                    fullPath.lineTo(bx, by)
+                    fullPath.moveTo(px, py)
+                }
+            }
+            if (drawIt) {
+                c.drawPath(fullPath, crackDarkPaint)
+                c.save()
+                c.translate(1.3f * density, 0.7f * density)
+                c.drawPath(mainPath, crackLightPaint)
+                c.restore()
+            }
+        }
+        val d90 = (PI / 2.0).toFloat()
+        drawCrack(0f, 46f, 0f, 14f, 4, false, drawIt = true)
+        drawCrack(330f, yAt(330f), -d90 + 0.1f, 26f, 6, true, drawIt = !compact)
+        drawCrack(505f, yAt(505f), -d90 - 0.12f, 24f, 6, true, drawIt = !compact)
+        drawCrack(95f, yAt(95f), -d90 + 0.2f, 9f, 3, false, drawIt = !compact)
+        drawCrack(745f, yAt(745f), -d90 - 0.05f, 28f, 6, true, drawIt = !compact)
+        drawCrack(1000f, 56f, PI.toFloat(), 15f, 4, false, drawIt = true)
+        drawCrack(400f, yAt(400f), -d90 + 0.5f, 14f, 4, false, drawIt = !compact)
+        drawCrack(840f, yAt(840f), -d90 + 0.1f, 12f, 3, false, drawIt = !compact)
+
+        c.restore()
+        return out.asImageBitmap()
+    }
+
+    fun renderSortCardBg(widthPx: Int, heightPx: Int, radiusPx: Float, scale: Float, density: Float): ImageBitmap {
+        val blurPx = (7f * scale * density).coerceAtLeast(1f)
+        val dyPx = 6f * scale * density
+        val padX = ceil(blurPx).toInt().coerceAtLeast(0)
+        val padBot = ceil(blurPx + dyPx).toInt().coerceAtLeast(0)
+        val out = Bitmap.createBitmap(widthPx + padX * 2, heightPx + padBot, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(out)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+        val ox = padX.toFloat()
+
+        val cardPath = AndroidPath().apply {
+            addRoundRect(
+                RectF(ox, 0f, ox + w, h),
+                floatArrayOf(0f, 0f, 0f, 0f, radiusPx, radiusPx, radiusPx, radiusPx),
+                AndroidPath.Direction.CW,
+            )
+        }
+        val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            color = 0x73000000 // rgba(0,0,0,.45)
+            maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+        }
+        c.save()
+        c.translate(0f, dyPx)
+        c.drawPath(cardPath, shadowPaint)
+        c.restore()
+
+        c.save()
+        c.clipPath(cardPath)
+        val basePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                ox,
+                0f,
+                ox,
+                h,
+                intArrayOf(0xFFD6C8A1.toInt(), 0xFFCBBD95.toInt()),
+                null,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(ox, 0f, ox + w, h, basePaint)
+        val grain = getOrCreateGrainTile()
+        val grainPaint = AndroidPaint(AndroidPaint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+                setLocalMatrix(Matrix().apply { setScale(density, density) })
+            }
+        }
+        c.drawRect(ox, 0f, ox + w, h, grainPaint)
         c.restore()
         return out.asImageBitmap()
     }
@@ -1216,5 +1305,209 @@ private object PaperStripCache {
         h = (h xor (h ushr 13)) * 1274126177
         h = h xor (h ushr 16)
         return (h and 0x7FFFFFFF).toFloat() / 0x7FFFFFFF.toFloat()
+    }
+}
+
+private val SortCardRowBorder = Color(0x381A150C)
+private val SortCardRowActiveBg = Color(0x121A150C)
+
+/**
+ * Hanging paper sort card (#sc from views3.html:1059-1066, 2420-2439).
+ * Renders above content and below the torn paper strip.
+ */
+@Composable
+fun CrateSortCard(
+    isOpen: Boolean,
+    sortBy: Sort.By,
+    sortOrder: Sort.Order,
+    topReserved: Dp,
+    onSelectSort: (Sort.By, Sort.Order) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val config = LocalConfiguration.current
+    val winW = config.screenWidthDp
+    val winH = config.screenHeightDp
+    val compact = winH < 520
+    val sc = if (compact) {
+        1f
+    } else {
+        (1f + (minOf(winW, winH) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
+    }
+    val animationsEnabled = rememberAnimationsEnabled()
+    val slideProgress by animateFloatAsState(
+        targetValue = if (isOpen) 1f else 0f,
+        animationSpec = if (animationsEnabled) tween(380, easing = SortCardEasing) else snap(),
+        label = "sort_card_slide",
+    )
+    if (!isOpen && slideProgress <= 0.001f) return
+
+    val density = LocalDensity.current
+    val cardW = minOf((250f * sc).roundToInt(), (winW * 0.70f).roundToInt()).dp
+    val padEnd = (14f * sc).roundToInt().dp
+    val hangOffset = (14f * sc).roundToInt().dp
+    val topAnchor = (topReserved - hangOffset).coerceAtLeast(0.dp)
+    val cornerR = (8f * sc).dp
+
+    val rows = remember {
+        listOf(
+            Sort.By.TITLE to "TITLE",
+            Sort.By.LENGTH to "LENGTH",
+            Sort.By.DATE to "DATE",
+            Sort.By.SIZE to "SIZE",
+            Sort.By.PATH to "LOCATION",
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (isOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topAnchor, end = padEnd)
+                .width(cardW)
+                .graphicsLayer {
+                    translationY = -(size.height * 1.02f) * (1f - slideProgress)
+                }
+                .drawWithCache {
+                    val rPx = cornerR.toPx()
+                    val wPx = size.width.toInt().coerceAtLeast(1)
+                    val hPx = size.height.toInt().coerceAtLeast(1)
+                    val blurPadPx = ceil((7f * sc * density.density)).toInt().coerceAtLeast(0)
+                    val bgBmp = PaperStripCache.renderSortCardBg(wPx, hPx, rPx, sc, density.density)
+                    onDrawBehind {
+                        drawImage(
+                            image = bgBmp,
+                            topLeft = Offset(-blurPadPx.toFloat(), 0f),
+                        )
+                    }
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(
+                    top = (20f * sc).dp,
+                    start = (8f * sc).dp,
+                    end = (8f * sc).dp,
+                    bottom = (8f * sc).dp,
+                ),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "SORT BY",
+                    fontFamily = JetBrainsMono,
+                    fontSize = (9f * sc).sp,
+                    letterSpacing = 0.20.em,
+                    color = ResumeLabelInk,
+                    modifier = Modifier.padding(
+                        start = (8f * sc).dp,
+                        end = (8f * sc).dp,
+                        bottom = (6f * sc).dp,
+                    ),
+                )
+                rows.forEach { (rowSortBy, rowLabel) ->
+                    val isSelected = sortBy == rowSortBy
+                    val dirBadge = if (isSelected) {
+                        val arrow = if (sortOrder == Sort.Order.ASCENDING) "↑" else "↓"
+                        val text = when (rowSortBy) {
+                            Sort.By.TITLE, Sort.By.PATH -> if (sortOrder == Sort.Order.ASCENDING) "A-Z" else "Z-A"
+                            Sort.By.LENGTH -> if (sortOrder == Sort.Order.ASCENDING) "SHORTEST" else "LONGEST"
+                            Sort.By.DATE -> if (sortOrder == Sort.Order.ASCENDING) "OLDEST" else "NEWEST"
+                            Sort.By.SIZE -> if (sortOrder == Sort.Order.ASCENDING) "SMALLEST" else "LARGEST"
+                        }
+                        "$text $arrow"
+                    } else {
+                        null
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((8f * sc).dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isSelected) SortCardRowActiveBg else Color.Transparent)
+                            .drawBehind {
+                                drawLine(
+                                    color = SortCardRowBorder,
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                            }
+                            .tvFocusRing(shape = RoundedCornerShape((4f * sc).dp))
+                            .clickable {
+                                if (isSelected) {
+                                    val nextOrder = if (sortOrder == Sort.Order.ASCENDING) {
+                                        Sort.Order.DESCENDING
+                                    } else {
+                                        Sort.Order.ASCENDING
+                                    }
+                                    onSelectSort(rowSortBy, nextOrder)
+                                } else {
+                                    onSelectSort(rowSortBy, Sort.Order.ASCENDING)
+                                }
+                            }
+                            .padding(
+                                vertical = (9f * sc).dp,
+                                horizontal = (8f * sc).dp,
+                            ),
+                    ) {
+                        Text(
+                            text = if (isSelected) "▸" else "",
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (11.5f * sc).sp,
+                            color = ResumeRed,
+                            modifier = Modifier.width((10f * sc).dp),
+                        )
+                        Text(
+                            text = rowLabel,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (11.5f * sc).sp,
+                            letterSpacing = 0.14.em,
+                            color = PrototypeInkPaper,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (dirBadge != null) {
+                            Text(
+                                text = dirBadge,
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (10f * sc).sp,
+                                letterSpacing = 0.10.em,
+                                color = ResumeRed,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = ResumeRed,
+                                        shape = RoundedCornerShape((3f * sc).dp),
+                                    )
+                                    .padding(
+                                        horizontal = (6f * sc).dp,
+                                        vertical = (3f * sc).dp,
+                                    ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
