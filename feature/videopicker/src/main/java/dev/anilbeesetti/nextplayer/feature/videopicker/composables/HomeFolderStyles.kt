@@ -1,0 +1,1666 @@
+package dev.anilbeesetti.nextplayer.feature.videopicker.composables
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import dev.anilbeesetti.nextplayer.core.common.Utils
+import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
+import dev.anilbeesetti.nextplayer.core.model.Folder
+import dev.anilbeesetti.nextplayer.core.ui.components.CrateCardVideoPreview
+import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
+import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
+import dev.anilbeesetti.nextplayer.core.ui.theme.LocalAppAccent
+import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
+import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
+import dev.anilbeesetti.nextplayer.feature.videopicker.state.SelectionManager
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+private val HomeFolderPapers = listOf(
+    Color(0xFFD9CBA6),
+    Color(0xFFD2C39A),
+    Color(0xFFCBB98E),
+    Color(0xFFC4B387),
+)
+private val HomeDarkTop = Color(0xFF201B13)
+private val HomeDarkBot = Color(0xFF16130E)
+private val HomePocketFrontTop = Color(0xFF26211A)
+private val HomePocketFrontBot = Color(0xFF171410)
+private val HomeDarkBorder = Color(0xFF3A3222)
+private val HomeMutedInk = Color(0xFFA39A82)
+private val HomeDimInk = Color(0xFF6B6350)
+private val HomeRowFarInk = Color(0xFF4A4333)
+private val HomeRowAdjInk = Color(0xFF8A7F62)
+private val HomeStubDashColor = Color(0xFF4A4130)
+private val HomeThumbBg = Color(0xFF14100B)
+private val HomeOpenButtonShadow = Color(0xFF7A2A12)
+
+private fun computeWindowScale(windowW: Dp, windowH: Dp): Float =
+    (1f + (min(windowW.value, windowH.value) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
+
+private fun formatFolderIndex(index: Int): String =
+    (index + 1).toString().padStart(2, '0')
+
+private fun formatVideoCount(count: Int): String =
+    if (count == 1) "1 VIDEO" else "$count VIDEOS"
+
+private fun formatFolderMeta(
+    folder: Folder,
+    showDuration: Boolean,
+): String {
+    val countPart = formatVideoCount(folder.videosCount)
+    return if (showDuration && folder.totalDuration > 0L) {
+        "$countPart · ${Utils.formatDurationMillis(folder.totalDuration)}"
+    } else {
+        countPart
+    }
+}
+
+private fun SelectionManager.isFolderSelected(folder: Folder): Boolean =
+    selectionItems.any { it.id == folder.path }
+
+@Composable
+private fun rememberRailGapStartPadding(hasRail: Boolean, sc: Float): Dp =
+    if (hasRail) (16f * sc + 8f).dp else 12.dp
+
+/** Renders a thumbnail at exact tile pixel dimensions, with a play watermark when empty. */
+@Composable
+private fun FolderThumbImage(
+    uriString: String?,
+    widthDp: Dp,
+    heightDp: Dp,
+    modifier: Modifier = Modifier,
+    showPlayWatermark: Boolean = true,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val widthPx = with(density) { widthDp.roundToPx().coerceAtLeast(1) }
+    val heightPx = with(density) { heightDp.roundToPx().coerceAtLeast(1) }
+
+    Box(
+        modifier = modifier.background(HomeThumbBg),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (uriString != null) {
+            val request = remember(uriString, widthPx, heightPx) {
+                ImageRequest.Builder(context)
+                    .data(uriString)
+                    .size(widthPx, heightPx)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (showPlayWatermark) {
+            Canvas(modifier = Modifier.size(22.dp)) {
+                val r = size.minDimension / 2f
+                drawCircle(
+                    color = HomeMutedInk.copy(alpha = 0.28f),
+                    radius = r - 1.dp.toPx(),
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
+                val tri = Path().apply {
+                    val cx = size.width * 0.54f
+                    val cy = size.height * 0.5f
+                    val arm = r * 0.42f
+                    moveTo(cx - arm * 0.65f, cy - arm)
+                    lineTo(cx + arm * 0.95f, cy)
+                    lineTo(cx - arm * 0.65f, cy + arm)
+                    close()
+                }
+                drawPath(tri, color = HomeMutedInk.copy(alpha = 0.28f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewStampBadge(
+    newVideosCount: Int,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    rotationDeg: Float = 5f,
+    fontSizeSp: Float = 9f,
+) {
+    if (newVideosCount <= 0) return
+    Box(
+        modifier = modifier
+            .rotate(rotationDeg)
+            .clip(RoundedCornerShape(3.dp))
+            .background(accentColor)
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = "$newVideosCount NEW",
+            color = Color.White,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSizeSp.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun IndexCornerBadge(
+    index: Int,
+    isLastPlayed: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (isLastPlayed) accentColor else Color.Black.copy(alpha = 0.68f))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = formatFolderIndex(index),
+            color = Color.White,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SelectionCheckPill(
+    isSelected: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (!isSelected) return
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(accentColor)
+            .border(1.5.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = NextIcons.Check,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+@Composable
+private fun OpenKeyButton(
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val hPad = if (compact) 12.dp else 16.dp
+    val vPad = if (compact) 7.dp else 9.dp
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(HomeOpenButtonShadow)
+            .padding(bottom = 3.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(accentColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = hPad, vertical = vPad),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "OPEN →",
+            color = Color.White,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (compact) 10.sp else 11.sp,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Tickets folder style (`R.tickets` in views3.html): scrolling responsive grid of horizontal ticket cards.
+ */
+@Composable
+fun HomeTicketsView(
+    folders: List<Folder>,
+    initialIndex: Int,
+    preferences: ApplicationPreferences,
+    lastPlayedFolderPath: String?,
+    previewsForFolder: (Folder) -> List<CrateCardVideoPreview>,
+    topReserved: Dp,
+    bottomReserved: Dp,
+    hasRail: Boolean,
+    selectionManager: SelectionManager,
+    onRequestPreviews: (List<String>) -> Unit,
+    onSettledFolderPath: (String) -> Unit,
+    onOpenFolder: (Folder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accentColor = LocalAppAccent.current.color
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0)),
+    )
+
+    LaunchedEffect(gridState, folders) {
+        snapshotFlow {
+            gridState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+                folders.getOrNull(info.index)?.path
+            }
+        }
+            .distinctUntilChanged()
+            .collect { visiblePaths ->
+                if (visiblePaths.isNotEmpty()) {
+                    onRequestPreviews(visiblePaths)
+                }
+            }
+    }
+
+    LaunchedEffect(gridState, folders) {
+        snapshotFlow { gridState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { idx ->
+                folders.getOrNull(idx)?.let { onSettledFolderPath(it.path) }
+            }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val sc = computeWindowScale(maxWidth, maxHeight)
+        val narrow = maxWidth < 560.dp
+        val startPad = rememberRailGapStartPadding(hasRail, sc)
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = if (narrow) 300.dp else 340.dp),
+            state = gridState,
+            contentPadding = PaddingValues(
+                start = startPad,
+                end = 12.dp,
+                top = topReserved + 10.dp,
+                bottom = bottomReserved + 16.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(
+                items = folders,
+                key = { _, f -> f.path },
+            ) { index, folder ->
+                val isSelected = selectionManager.isFolderSelected(folder)
+                val isLastPlayed = folder.path == lastPlayedFolderPath
+                val previews = previewsForFolder(folder)
+                TicketFolderCard(
+                    folder = folder,
+                    index = index,
+                    narrow = narrow,
+                    isLastPlayed = isLastPlayed,
+                    isSelected = isSelected,
+                    accentColor = accentColor,
+                    showThumbnail = preferences.showThumbnailField,
+                    showDuration = preferences.showFolderDurationField,
+                    showPath = preferences.showPathField,
+                    thumbUri = previews.firstOrNull()?.uriString,
+                    onTap = {
+                        if (selectionManager.isInSelectionMode) {
+                            selectionManager.toggleFolderSelection(folder)
+                        } else {
+                            onSettledFolderPath(folder.path)
+                            onOpenFolder(folder)
+                        }
+                    },
+                    onLongPress = { selectionManager.toggleFolderSelection(folder) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TicketFolderCard(
+    folder: Folder,
+    index: Int,
+    narrow: Boolean,
+    isLastPlayed: Boolean,
+    isSelected: Boolean,
+    accentColor: Color,
+    showThumbnail: Boolean,
+    showDuration: Boolean,
+    showPath: Boolean,
+    thumbUri: String?,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val cardHeight = if (narrow) 92.dp else 112.dp
+    val thumbWidth = if (narrow) 118.dp else 186.dp
+    val stubWidth = if (narrow) 68.dp else 96.dp
+    val paperColor = HomeFolderPapers[index % HomeFolderPapers.size]
+    val borderColor = when {
+        isSelected -> accentColor
+        isLastPlayed -> accentColor.copy(alpha = 0.65f)
+        else -> HomeDarkBorder
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 5.dp, end = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cardHeight)
+                .shadow(4.dp, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.verticalGradient(listOf(HomeDarkTop, HomeDarkBot)))
+                .border(
+                    width = if (isSelected) 2.dp else 1.dp,
+                    color = borderColor,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                .combinedClickable(
+                    onClick = onTap,
+                    onLongClick = onLongPress,
+                ),
+        ) {
+            if (showThumbnail) {
+                Box(
+                    modifier = Modifier
+                        .width(thumbWidth)
+                        .fillMaxHeight(),
+                ) {
+                    FolderThumbImage(
+                        uriString = thumbUri,
+                        widthDp = thumbWidth,
+                        heightDp = cardHeight,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    IndexCornerBadge(
+                        index = index,
+                        isLastPlayed = isLastPlayed,
+                        accentColor = accentColor,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp),
+                    )
+                    SelectionCheckPill(
+                        isSelected = isSelected,
+                        accentColor = accentColor,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(
+                        horizontal = if (narrow) 10.dp else 14.dp,
+                        vertical = if (narrow) 9.dp else 12.dp,
+                    ),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (!showThumbnail) {
+                        IndexCornerBadge(
+                            index = index,
+                            isLastPlayed = isLastPlayed,
+                            accentColor = accentColor,
+                        )
+                    }
+                    Text(
+                        text = folder.name,
+                        color = HomeInk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (narrow) 15.sp else 18.sp,
+                        lineHeight = if (narrow) 18.sp else 21.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = formatFolderMeta(folder, showDuration),
+                        color = HomeMutedInk,
+                        fontFamily = JetBrainsMono,
+                        fontSize = if (narrow) 9.5.sp else 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (showPath) {
+                        Text(
+                            text = folder.path,
+                            color = HomeDimInk,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(stubWidth)
+                    .fillMaxHeight()
+                    .background(paperColor)
+                    .drawBehind {
+                        val dashPx = 4.dp.toPx()
+                        val gapPx = 4.dp.toPx()
+                        drawLine(
+                            color = HomeStubDashColor,
+                            start = Offset(1.dp.toPx(), 10.dp.toPx()),
+                            end = Offset(1.dp.toPx(), size.height - 10.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx)),
+                        )
+                        val notchR = 7.5.dp.toPx()
+                        drawCircle(
+                            color = HomeDarkBot,
+                            radius = notchR,
+                            center = Offset(0f, 0f),
+                        )
+                        drawCircle(
+                            color = HomeDarkBot,
+                            radius = notchR,
+                            center = Offset(0f, size.height),
+                        )
+                    }
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = folder.videosCount.toString(),
+                        color = PrototypeInkPaper,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (narrow) 22.sp else 28.sp,
+                        lineHeight = if (narrow) 24.sp else 30.sp,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = if (folder.videosCount == 1) "VIDEO" else "VIDEOS",
+                        color = PrototypeInkPaper.copy(alpha = 0.65f),
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.7.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        NewStampBadge(
+            newVideosCount = folder.newVideosCount,
+            accentColor = accentColor,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 2.dp, y = (-4).dp),
+        )
+    }
+}
+
+/**
+ * Index folder style (`R.index` in views3.html): bold index rows paired with a preview stage.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeIndexView(
+    folders: List<Folder>,
+    initialIndex: Int,
+    preferences: ApplicationPreferences,
+    lastPlayedFolderPath: String?,
+    previewsForFolder: (Folder) -> List<CrateCardVideoPreview>,
+    topReserved: Dp,
+    bottomReserved: Dp,
+    hasRail: Boolean,
+    selectionManager: SelectionManager,
+    onRequestPreviews: (List<String>) -> Unit,
+    onSettledFolderPath: (String) -> Unit,
+    onOpenFolder: (Folder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accentColor = LocalAppAccent.current.color
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0)),
+    )
+    var focusedIndex by remember(folders.size) {
+        mutableIntStateOf(initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0)))
+    }
+    val focusedFolder = folders.getOrNull(focusedIndex) ?: folders.firstOrNull() ?: return
+
+    LaunchedEffect(focusedIndex, folders) {
+        val paths = (-1..2).mapNotNull { offset ->
+            folders.getOrNull(focusedIndex + offset)?.path
+        }
+        if (paths.isNotEmpty()) onRequestPreviews(paths)
+        folders.getOrNull(focusedIndex)?.let { onSettledFolderPath(it.path) }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(top = topReserved, bottom = bottomReserved),
+    ) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val sc = computeWindowScale(availW, availH)
+        val compact = availH < 440.dp
+        val narrow = availW < 560.dp
+        val stacked = availW < 600.dp || availW <= availH || compact
+        val startPad = rememberRailGapStartPadding(hasRail, sc)
+
+        val rowHeight = if (stacked) {
+            if (narrow) 42.dp else (availH / 16f).coerceIn(44.dp, 56.dp)
+        } else {
+            (availH / 9.2f).coerceIn(44.dp, 64.dp)
+        }
+        val rowFontSize = (rowHeight.value * 0.62f).coerceIn(22f, 40f).sp
+        val previews = previewsForFolder(focusedFolder)
+
+        val rowList: @Composable (Modifier) -> Unit = { listModifier ->
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(vertical = 8.dp),
+                modifier = listModifier,
+            ) {
+                itemsIndexed(
+                    items = folders,
+                    key = { _, f -> f.path },
+                ) { index, folder ->
+                    val isFocused = index == focusedIndex
+                    val dist = abs(index - focusedIndex)
+                    val isSelected = selectionManager.isFolderSelected(folder)
+                    val isLastPlayed = folder.path == lastPlayedFolderPath
+                    val rowColor = when {
+                        isSelected -> accentColor
+                        isFocused -> HomeInk
+                        dist == 1 -> HomeRowAdjInk
+                        else -> HomeRowFarInk
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(rowHeight)
+                            .combinedClickable(
+                                onClick = {
+                                    if (selectionManager.isInSelectionMode) {
+                                        selectionManager.toggleFolderSelection(folder)
+                                    } else if (focusedIndex == index) {
+                                        onOpenFolder(folder)
+                                    } else {
+                                        focusedIndex = index
+                                    }
+                                },
+                                onLongClick = { selectionManager.toggleFolderSelection(folder) },
+                            )
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = formatFolderIndex(index),
+                            color = if (isFocused || isLastPlayed) accentColor else HomeDimInk,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            modifier = Modifier.width(28.dp),
+                        )
+                        Text(
+                            text = folder.name.uppercase(),
+                            color = rowColor,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = rowFontSize,
+                            letterSpacing = (-0.5).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = folder.videosCount.toString().padStart(2, '0'),
+                            color = if (isFocused) accentColor else HomeDimInk,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (stacked) {
+            val stageHeight = if (compact) {
+                (availH * 0.44f).coerceIn(130.dp, 210.dp)
+            } else {
+                (availH * 0.36f).coerceIn(180.dp, 310.dp)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = startPad, end = 12.dp, top = 8.dp),
+            ) {
+                IndexHeroStage(
+                    folder = focusedFolder,
+                    index = focusedIndex,
+                    previews = previews,
+                    showThumbnail = preferences.showThumbnailField,
+                    showDuration = preferences.showFolderDurationField,
+                    isLastPlayed = focusedFolder.path == lastPlayedFolderPath,
+                    isSelected = selectionManager.isFolderSelected(focusedFolder),
+                    accentColor = accentColor,
+                    onTap = {
+                        if (selectionManager.isInSelectionMode) {
+                            selectionManager.toggleFolderSelection(focusedFolder)
+                        } else {
+                            onOpenFolder(focusedFolder)
+                        }
+                    },
+                    onLongPress = { selectionManager.toggleFolderSelection(focusedFolder) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(stageHeight),
+                )
+                Spacer(Modifier.height(8.dp))
+                rowList(Modifier.weight(1f).fillMaxWidth())
+            }
+        } else {
+            val stageWidth = (availW * 0.42f).coerceIn(290.dp, 500.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = startPad, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                rowList(Modifier.weight(1f).fillMaxHeight())
+                IndexWideStage(
+                    folder = focusedFolder,
+                    index = focusedIndex,
+                    previews = previews,
+                    showThumbnail = preferences.showThumbnailField,
+                    showDuration = preferences.showFolderDurationField,
+                    compact = compact,
+                    isLastPlayed = focusedFolder.path == lastPlayedFolderPath,
+                    isSelected = selectionManager.isFolderSelected(focusedFolder),
+                    accentColor = accentColor,
+                    stageWidth = stageWidth,
+                    onTap = {
+                        if (selectionManager.isInSelectionMode) {
+                            selectionManager.toggleFolderSelection(focusedFolder)
+                        } else {
+                            onOpenFolder(focusedFolder)
+                        }
+                    },
+                    onLongPress = { selectionManager.toggleFolderSelection(focusedFolder) },
+                    modifier = Modifier
+                        .width(stageWidth)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun IndexHeroStage(
+    folder: Folder,
+    index: Int,
+    previews: List<CrateCardVideoPreview>,
+    showThumbnail: Boolean,
+    showDuration: Boolean,
+    isLastPlayed: Boolean,
+    isSelected: Boolean,
+    accentColor: Color,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .shadow(6.dp, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(HomeDarkTop, HomeDarkBot)))
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) accentColor else HomeDarkBorder,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress),
+    ) {
+        if (showThumbnail) {
+            FolderThumbImage(
+                uriString = previews.firstOrNull()?.uriString,
+                widthDp = maxWidth,
+                heightDp = maxHeight,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.15f),
+                        0.45f to Color.Black.copy(alpha = 0.35f),
+                        1.0f to Color.Black.copy(alpha = 0.88f),
+                    ),
+                ),
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IndexCornerBadge(index = index, isLastPlayed = isLastPlayed, accentColor = accentColor)
+            NewStampBadge(newVideosCount = folder.newVideosCount, accentColor = accentColor)
+            SelectionCheckPill(isSelected = isSelected, accentColor = accentColor)
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.videosCount.toString().padStart(2, '0'),
+                    color = HomeFolderPapers[index % HomeFolderPapers.size],
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 30.sp,
+                    lineHeight = 32.sp,
+                )
+                Text(
+                    text = folder.name,
+                    color = HomeInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = formatFolderMeta(folder, showDuration),
+                    color = HomeMutedInk,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            OpenKeyButton(accentColor = accentColor, onClick = onTap, compact = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun IndexWideStage(
+    folder: Folder,
+    index: Int,
+    previews: List<CrateCardVideoPreview>,
+    showThumbnail: Boolean,
+    showDuration: Boolean,
+    compact: Boolean,
+    isLastPlayed: Boolean,
+    isSelected: Boolean,
+    accentColor: Color,
+    stageWidth: Dp,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .shadow(6.dp, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(HomeDarkTop, HomeDarkBot)))
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) accentColor else HomeDarkBorder,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        if (showThumbnail) {
+            val mainThumbH = (stageWidth * 0.54f).coerceIn(110.dp, 220.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(mainThumbH + if (!compact && previews.size > 1) 28.dp else 0.dp),
+            ) {
+                if (!compact && previews.size > 2) {
+                    val f3W = stageWidth * 0.38f
+                    val f3H = f3W * 0.62f
+                    FolderThumbImage(
+                        uriString = previews[2].uriString,
+                        widthDp = f3W,
+                        heightDp = f3H,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .width(f3W)
+                            .height(f3H)
+                            .rotate(2.5f)
+                            .border(2.dp, HomeFolderPapers[(index + 2) % HomeFolderPapers.size], RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(6.dp)),
+                    )
+                }
+                if (!compact && previews.size > 1) {
+                    val f2W = stageWidth * 0.44f
+                    val f2H = f2W * 0.62f
+                    FolderThumbImage(
+                        uriString = previews[1].uriString,
+                        widthDp = f2W,
+                        heightDp = f2H,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .width(f2W)
+                            .height(f2H)
+                            .rotate(-3f)
+                            .border(2.dp, HomeFolderPapers[(index + 1) % HomeFolderPapers.size], RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(6.dp)),
+                    )
+                }
+                FolderThumbImage(
+                    uriString = previews.firstOrNull()?.uriString,
+                    widthDp = stageWidth,
+                    heightDp = mainThumbH,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(mainThumbH)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, HomeDarkBorder, RoundedCornerShape(8.dp)),
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    IndexCornerBadge(index = index, isLastPlayed = isLastPlayed, accentColor = accentColor)
+                    SelectionCheckPill(isSelected = isSelected, accentColor = accentColor)
+                }
+                NewStampBadge(
+                    newVideosCount = folder.newVideosCount,
+                    accentColor = accentColor,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = folder.videosCount.toString().padStart(2, '0'),
+                    color = HomeFolderPapers[index % HomeFolderPapers.size],
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 42.sp,
+                    lineHeight = 44.sp,
+                )
+                OpenKeyButton(accentColor = accentColor, onClick = onTap)
+            }
+            Text(
+                text = folder.name,
+                color = HomeInk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = formatFolderMeta(folder, showDuration),
+                color = HomeMutedInk,
+                fontFamily = JetBrainsMono,
+                fontSize = 11.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Pocket folder style (`R.pocket` in views3.html): horizontal snapped row of paper pockets.
+ */
+@Composable
+fun HomePocketView(
+    folders: List<Folder>,
+    initialIndex: Int,
+    preferences: ApplicationPreferences,
+    lastPlayedFolderPath: String?,
+    previewsForFolder: (Folder) -> List<CrateCardVideoPreview>,
+    topReserved: Dp,
+    bottomReserved: Dp,
+    hasRail: Boolean,
+    selectionManager: SelectionManager,
+    onRequestPreviews: (List<String>) -> Unit,
+    onSettledFolderPath: (String) -> Unit,
+    onOpenFolder: (Folder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accentColor = LocalAppAccent.current.color
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0)),
+    )
+    val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+
+    val centerIndex by remember(folders) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val vpCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            layout.visibleItemsInfo.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - vpCenter)
+            }?.index ?: initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(listState, folders) {
+        snapshotFlow {
+            val idx = centerIndex
+            (-2..2).mapNotNull { offset -> folders.getOrNull(idx + offset)?.path }
+        }
+            .distinctUntilChanged()
+            .collect { paths ->
+                if (paths.isNotEmpty()) onRequestPreviews(paths)
+            }
+    }
+
+    LaunchedEffect(listState, folders) {
+        snapshotFlow { listState.isScrollInProgress to centerIndex }
+            .distinctUntilChanged()
+            .collect { (scrolling, idx) ->
+                if (!scrolling) {
+                    folders.getOrNull(idx)?.let { onSettledFolderPath(it.path) }
+                }
+            }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(top = topReserved, bottom = bottomReserved),
+    ) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val sc = computeWindowScale(availW, availH)
+        val compact = availH < 440.dp
+        val stk = availW < 600.dp || availW <= availH || compact
+        val startPad = rememberRailGapStartPadding(hasRail, sc)
+        val usableW = (availW - startPad - 12.dp).coerceAtLeast(200.dp)
+        val u = min(
+            (availH.value - 74f) / 496f,
+            if (stk) usableW.value * 0.62f / 224f else 9f,
+        ).coerceIn(0.32f, 1.75f)
+        val cardW = (224f * u).dp
+        val cardH = (470f * u).dp
+        val gap = (18f * min(u, 1.2f)).dp
+        val sidePad = ((usableW - cardW) / 2).coerceAtLeast(8.dp)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = startPad, end = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LazyRow(
+                state = listState,
+                flingBehavior = snapBehavior,
+                contentPadding = PaddingValues(horizontal = sidePad),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                itemsIndexed(
+                    items = folders,
+                    key = { _, f -> f.path },
+                ) { index, folder ->
+                    val layoutInfo = listState.layoutInfo
+                    val vpCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+                    val itemInfo = layoutInfo.visibleItemsInfo.find { it.index == index }
+                    val normDist = if (itemInfo != null && itemInfo.size > 0) {
+                        (abs((itemInfo.offset + itemInfo.size / 2f) - vpCenter) / itemInfo.size).coerceIn(0f, 1.5f)
+                    } else {
+                        if (index == centerIndex) 0f else 1f
+                    }
+                    val activeFocus = (1f - normDist).coerceIn(0f, 1f)
+                    PocketCard(
+                        folder = folder,
+                        index = index,
+                        u = u,
+                        cardW = cardW,
+                        cardH = cardH,
+                        activeFocus = activeFocus,
+                        isLastPlayed = folder.path == lastPlayedFolderPath,
+                        isSelected = selectionManager.isFolderSelected(folder),
+                        accentColor = accentColor,
+                        showThumbnail = preferences.showThumbnailField,
+                        showDuration = preferences.showFolderDurationField,
+                        showPath = preferences.showPathField,
+                        previews = previewsForFolder(folder),
+                        onTap = {
+                            if (selectionManager.isInSelectionMode) {
+                                selectionManager.toggleFolderSelection(folder)
+                            } else if (index == centerIndex) {
+                                onSettledFolderPath(folder.path)
+                                onOpenFolder(folder)
+                            } else {
+                                scope.launch { listState.animateScrollToItem(index) }
+                            }
+                        },
+                        onLongPress = { selectionManager.toggleFolderSelection(folder) },
+                    )
+                }
+            }
+
+            PocketProgressFooter(
+                activeIndex = centerIndex,
+                total = folders.size,
+                accentColor = accentColor,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PocketCard(
+    folder: Folder,
+    index: Int,
+    u: Float,
+    cardW: Dp,
+    cardH: Dp,
+    activeFocus: Float,
+    isLastPlayed: Boolean,
+    isSelected: Boolean,
+    accentColor: Color,
+    showThumbnail: Boolean,
+    showDuration: Boolean,
+    showPath: Boolean,
+    previews: List<CrateCardVideoPreview>,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val paperColor = HomeFolderPapers[index % HomeFolderPapers.size]
+    val liftDp = (-26f * u * activeFocus).dp
+    val brightness = 0.62f + 0.38f * activeFocus
+    val backH = (430f * u).dp
+    val frontH = (270f * u).dp
+    val tabH = (28f * u).dp
+    val photoW = (cardW * 0.72f)
+    val photoH = (photoW * 0.58f)
+
+    Box(
+        modifier = Modifier
+            .width(cardW)
+            .height(cardH)
+            .graphicsLayer {
+                translationY = liftDp.toPx()
+                alpha = brightness
+            }
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        // Back paper + tab
+        Box(
+            modifier = Modifier
+                .width(cardW)
+                .height(backH)
+                .align(Alignment.BottomCenter)
+                .shadow((6f * u).dp, RoundedCornerShape(topStart = (6f * u).dp, topEnd = (22f * u).dp, bottomStart = (8f * u).dp, bottomEnd = (8f * u).dp))
+                .clip(RoundedCornerShape(topStart = (6f * u).dp, topEnd = (22f * u).dp, bottomStart = (8f * u).dp, bottomEnd = (8f * u).dp))
+                .background(paperColor),
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = (8f * u).dp, start = (10f * u).dp)
+                    .height(tabH)
+                    .clip(RoundedCornerShape((5f * u).dp))
+                    .background(if (isLastPlayed) accentColor else Color.Black.copy(alpha = 0.12f))
+                    .padding(horizontal = (8f * u).dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formatFolderIndex(index),
+                    color = if (isLastPlayed) Color.White else PrototypeInkPaper,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (10f * u).coerceIn(8f, 14f).sp,
+                )
+            }
+            SelectionCheckPill(
+                isSelected = isSelected,
+                accentColor = accentColor,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding((8f * u).dp),
+            )
+        }
+
+        // Peeking photos rising out of pocket
+        if (showThumbnail) {
+            val photoRaise = (-50f * u * activeFocus).dp
+            if (previews.size > 1) {
+                FolderThumbImage(
+                    uriString = previews[1].uriString,
+                    widthDp = photoW,
+                    heightDp = photoH,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(x = (14f * u).dp, y = -(frontH - (28f * u).dp) + photoRaise)
+                        .width(photoW)
+                        .height(photoH)
+                        .rotate(3.5f)
+                        .border(2.dp, HomeInk, RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+            }
+            FolderThumbImage(
+                uriString = previews.firstOrNull()?.uriString,
+                widthDp = photoW,
+                heightDp = photoH,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(x = (-10f * u).dp, y = -(frontH - (22f * u).dp) + photoRaise)
+                    .width(photoW)
+                    .height(photoH)
+                    .rotate(-4f)
+                    .border(2.dp, HomeInk, RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(6.dp)),
+            )
+        }
+
+        // Front dark pocket
+        Column(
+            modifier = Modifier
+                .width(cardW)
+                .height(frontH)
+                .align(Alignment.BottomCenter)
+                .shadow((8f * u).dp, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(Brush.verticalGradient(listOf(HomePocketFrontTop, HomePocketFrontBot)))
+                .border(
+                    width = if (isSelected || activeFocus > 0.75f) 1.5.dp else 1.dp,
+                    color = when {
+                        isSelected -> accentColor
+                        activeFocus > 0.75f -> accentColor.copy(alpha = 0.75f)
+                        else -> HomeDarkBorder
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                )
+                .padding((14f * u).coerceIn(8f, 22f).dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = folder.name,
+                    color = HomeInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (21f * u).coerceIn(13f, 32f).sp,
+                    lineHeight = (24f * u).coerceIn(15f, 36f).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                NewStampBadge(
+                    newVideosCount = folder.newVideosCount,
+                    accentColor = accentColor,
+                    fontSizeSp = (8.5f * u).coerceIn(7f, 11f),
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy((4f * u).dp)) {
+                Text(
+                    text = folder.videosCount.toString(),
+                    color = paperColor,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (48f * u).coerceIn(26f, 76f).sp,
+                    lineHeight = (50f * u).coerceIn(28f, 78f).sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = formatFolderMeta(folder, showDuration),
+                    color = HomeMutedInk,
+                    fontFamily = JetBrainsMono,
+                    fontSize = (10f * u).coerceIn(8f, 13f).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (showPath) {
+                    Text(
+                        text = folder.path,
+                        color = HomeDimInk,
+                        fontFamily = JetBrainsMono,
+                        fontSize = (8.5f * u).coerceIn(7f, 11f).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PocketProgressFooter(
+    activeIndex: Int,
+    total: Int,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val safeTotal = total.coerceAtLeast(1)
+    val frac = ((activeIndex + 1).toFloat() / safeTotal.toFloat()).coerceIn(0f, 1f)
+    Row(
+        modifier = modifier
+            .width(210.dp)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "${formatFolderIndex(activeIndex)} / ${total.toString().padStart(2, '0')}",
+            color = HomeMutedInk,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(HomeDarkBorder),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(frac)
+                    .fillMaxHeight()
+                    .background(accentColor),
+            )
+        }
+    }
+}
+
+/**
+ * Flip folder style (`R.flip` in views3.html): 3D horizontal fan of folder cards.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeFlipView(
+    folders: List<Folder>,
+    initialIndex: Int,
+    preferences: ApplicationPreferences,
+    lastPlayedFolderPath: String?,
+    previewsForFolder: (Folder) -> List<CrateCardVideoPreview>,
+    topReserved: Dp,
+    bottomReserved: Dp,
+    hasRail: Boolean,
+    selectionManager: SelectionManager,
+    onRequestPreviews: (List<String>) -> Unit,
+    onSettledFolderPath: (String) -> Unit,
+    onOpenFolder: (Folder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accentColor = LocalAppAccent.current.color
+    val scope = rememberCoroutineScope()
+    val maxIdx = (folders.size - 1).coerceAtLeast(0)
+    val posAnim = remember { Animatable(initialIndex.coerceIn(0, maxIdx).toFloat()) }
+    val activeIdx by remember(folders) {
+        derivedStateOf { posAnim.value.roundToInt().coerceIn(0, (folders.size - 1).coerceAtLeast(0)) }
+    }
+
+    LaunchedEffect(folders.size) {
+        val clamped = posAnim.value.coerceIn(0f, maxIdx.toFloat())
+        if (posAnim.value != clamped) posAnim.snapTo(clamped)
+    }
+
+    LaunchedEffect(activeIdx, folders) {
+        val paths = (-3..3).mapNotNull { offset -> folders.getOrNull(activeIdx + offset)?.path }
+        if (paths.isNotEmpty()) onRequestPreviews(paths)
+        folders.getOrNull(activeIdx)?.let { onSettledFolderPath(it.path) }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(top = topReserved, bottom = bottomReserved),
+    ) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val sc = computeWindowScale(availW, availH)
+        val compact = availH < 440.dp
+        val stk = availW < 600.dp || availW <= availH || compact
+        val startPad = rememberRailGapStartPadding(hasRail, sc)
+        val usableW = (availW - startPad - 12.dp).coerceAtLeast(180.dp)
+
+        val cardH = (availH.value * (if (stk) 0.50f else 0.56f))
+            .coerceIn(if (compact) 112f else 180f, min(620f, usableW.value * 0.88f))
+            .dp
+        val cardW = cardH * 0.79f
+        val dragStepPx = with(LocalDensity.current) { (cardW * 0.75f).toPx().coerceAtLeast(1f) }
+        val cardWPx = with(LocalDensity.current) { cardW.toPx() }
+        val densityVal = LocalDensity.current.density
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = startPad, end = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .draggable(
+                        orientation = Orientation.Horizontal,
+                        state = rememberDraggableState { delta ->
+                            scope.launch {
+                                val next = (posAnim.value - delta / dragStepPx)
+                                    .coerceIn(-0.25f, maxIdx + 0.25f)
+                                posAnim.snapTo(next)
+                            }
+                        },
+                        onDragStopped = { velocity ->
+                            val projected = posAnim.value - (velocity / dragStepPx) * 0.18f
+                            val target = projected.roundToInt().coerceIn(0, maxIdx).toFloat()
+                            scope.launch {
+                                posAnim.animateTo(
+                                    targetValue = target,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.82f,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                val curPos = posAnim.value
+                val startVis = max(0, (curPos - 3.5f).toInt())
+                val endVis = min(maxIdx, (curPos + 3.5f).toInt())
+                for (index in startVis..endVis) {
+                    val folder = folders[index]
+                    val d = index - curPos
+                    val a = abs(d)
+                    val sg = sign(d)
+                    val t = min(a, 1f)
+                    val tx = sg * (cardWPx * 1.04f * t + cardWPx * 0.28f * max(0f, a - 1f))
+                    val cardScale = 1f / (1f + 0.14f * a)
+                    val rotY = -sg * (56f * t + 4f * max(0f, a - 1f))
+                    val cardAlpha = (0.96f - 0.18f * a).coerceIn(0.32f, 1f)
+                    val paperColor = HomeFolderPapers[index % HomeFolderPapers.size]
+                    val isLastPlayed = folder.path == lastPlayedFolderPath
+                    val isSelected = selectionManager.isFolderSelected(folder)
+                    val previews = previewsForFolder(folder)
+
+                    Column(
+                        modifier = Modifier
+                            .width(cardW)
+                            .height(cardH)
+                            .zIndex(100f - a * 10f)
+                            .graphicsLayer {
+                                translationX = tx
+                                scaleX = cardScale
+                                scaleY = cardScale
+                                rotationY = rotY
+                                cameraDistance = 12f * densityVal
+                                alpha = cardAlpha
+                            }
+                            .shadow(8.dp, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brush.verticalGradient(listOf(HomeDarkTop, HomeDarkBot)))
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) accentColor else HomeDarkBorder,
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    if (selectionManager.isInSelectionMode) {
+                                        selectionManager.toggleFolderSelection(folder)
+                                    } else if (index == activeIdx) {
+                                        onSettledFolderPath(folder.path)
+                                        onOpenFolder(folder)
+                                    } else {
+                                        scope.launch {
+                                            posAnim.animateTo(
+                                                targetValue = index.toFloat(),
+                                                animationSpec = spring(
+                                                    dampingRatio = 0.82f,
+                                                    stiffness = Spring.StiffnessMediumLow,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                                onLongClick = { selectionManager.toggleFolderSelection(folder) },
+                            ),
+                    ) {
+                        if (preferences.showThumbnailField) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                FolderThumbImage(
+                                    uriString = previews.firstOrNull()?.uriString,
+                                    widthDp = cardW,
+                                    heightDp = cardH * 0.68f,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                IndexCornerBadge(
+                                    index = index,
+                                    isLastPlayed = isLastPlayed,
+                                    accentColor = accentColor,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp),
+                                )
+                                SelectionCheckPill(
+                                    isSelected = isSelected,
+                                    accentColor = accentColor,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(paperColor),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = folder.name,
+                                color = HomeInk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (compact) 14.sp else 18.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = formatFolderMeta(folder, preferences.showFolderDurationField),
+                                color = HomeMutedInk,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Active folder footer under the fan (.zft)
+            val activeFolder = folders.getOrNull(activeIdx)
+            if (activeFolder != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = if (compact) 6.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = activeFolder.name,
+                                color = HomeInk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (compact) 15.sp else 19.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            NewStampBadge(
+                                newVideosCount = activeFolder.newVideosCount,
+                                accentColor = accentColor,
+                            )
+                        }
+                        Text(
+                            text = "${formatFolderIndex(activeIdx)} / ${folders.size.toString().padStart(2, '0')} · ${formatFolderMeta(activeFolder, preferences.showFolderDurationField)}",
+                            color = HomeMutedInk,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    OpenKeyButton(
+                        accentColor = accentColor,
+                        onClick = { onOpenFolder(activeFolder) },
+                        compact = compact,
+                    )
+                }
+            }
+        }
+    }
+}

@@ -202,6 +202,33 @@ class MediaPickerViewModel(
             is MediaPickerAction.DismissAddToPlaylist -> dismissAddToPlaylist()
 
             is MediaPickerAction.CrateSettledOnFolder -> onCrateSettledOnFolder(action.index)
+
+            is MediaPickerAction.RequestFolderPreviews -> requestFolderPreviews(action.paths)
+        }
+    }
+
+    private fun requestFolderPreviews(paths: List<String>) {
+        if (paths.isEmpty()) return
+        val missing = paths.distinct().filter { !stateInternal.value.cratePreviewCache.containsKey(it) }
+        if (missing.isEmpty()) return
+        crateNearbyPreviewsJob?.cancel()
+        crateNearbyPreviewsJob = viewModelScope.launch {
+            for (path in missing) {
+                val videos = getSortedVideosUseCase(path).first()
+                val previews = videos
+                    .filter { it.parentPath == path }
+                    .take(3)
+                    .map { v ->
+                        CrateCardVideoPreview(
+                            title = v.displayName,
+                            durationMillis = v.duration,
+                            uriString = v.uriString,
+                        )
+                    }
+                stateInternal.update { state ->
+                    state.copy(cratePreviewCache = state.cratePreviewCache + (path to previews))
+                }
+            }
         }
     }
 
@@ -743,6 +770,7 @@ sealed interface MediaPickerAction {
     data class CreatePlaylistWithSelection(val name: String) : MediaPickerAction
     data object DismissAddToPlaylist : MediaPickerAction
     data class CrateSettledOnFolder(val index: Int) : MediaPickerAction
+    data class RequestFolderPreviews(val paths: List<String>) : MediaPickerAction
 }
 
 internal object FolderMediaSeedCache {

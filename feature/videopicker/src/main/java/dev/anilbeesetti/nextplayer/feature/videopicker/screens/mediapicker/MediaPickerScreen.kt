@@ -106,6 +106,7 @@ import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
 import dev.anilbeesetti.nextplayer.core.media.services.TransferMode
 import dev.anilbeesetti.nextplayer.core.media.services.TransferProgress
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
+import dev.anilbeesetti.nextplayer.core.model.CrateFolderStyle
 import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.model.MediaLayoutMode
 import dev.anilbeesetti.nextplayer.core.model.MediaViewMode
@@ -139,6 +140,10 @@ import dev.anilbeesetti.nextplayer.core.ui.preview.DayNightPreview
 import dev.anilbeesetti.nextplayer.core.ui.preview.VideoPickerPreviewParameterProvider
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.CenterCircularProgressBar
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomeFlipView
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomeIndexView
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomePocketView
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomeTicketsView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.LibraryViewSheet
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaInfoDialog
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaView
@@ -511,82 +516,175 @@ internal fun MediaPickerScreenContent(
                             if (showCrateView && state.folderName == null && effectiveViewMode == MediaViewMode.FOLDERS && mediaHolder.folders.isNotEmpty()) {
                                 val bottomReserved = scaffoldPadding.calculateBottomPadding() + navigationBottomPadding
                                 val folders = mediaHolder.folders
-                                val initialIndex = remember(folders.isNotEmpty()) {
+                                val initialIndex = remember(folders.isNotEmpty(), state.preferences.folderStyle) {
                                     savedCrateFolderPath?.let { path ->
                                         folders.indexOfFirst { it.path == path }.takeIf { it >= 0 }
                                     } ?: 0
                                 }
-                                val stackState = rememberCrateStackState(initialPos = initialIndex.toFloat())
+                                val hasRail = railPadding > 0.dp
+                                when (state.preferences.folderStyle) {
+                                    CrateFolderStyle.CRATE -> {
+                                        val stackState = rememberCrateStackState(initialPos = initialIndex.toFloat())
 
-                                LaunchedEffect(stackState.isMoving, stackState.pos, folders) {
-                                    if (!stackState.isMoving && folders.isNotEmpty()) {
-                                        val idx = stackState.pos.roundToInt().coerceIn(0, folders.lastIndex)
-                                        savedCrateFolderPath = folders[idx].path
-                                        onAction(MediaPickerAction.CrateSettledOnFolder(index = idx))
+                                        LaunchedEffect(stackState.isMoving, stackState.pos, folders) {
+                                            if (!stackState.isMoving && folders.isNotEmpty()) {
+                                                val idx = stackState.pos.roundToInt().coerceIn(0, folders.lastIndex)
+                                                savedCrateFolderPath = folders[idx].path
+                                                onAction(MediaPickerAction.CrateSettledOnFolder(index = idx))
+                                            }
+                                        }
+
+                                        LaunchedEffect(folders) {
+                                            if (folders.isEmpty()) return@LaunchedEffect
+                                            val targetPath = savedCrateFolderPath
+                                            if (targetPath != null) {
+                                                val newIdx = folders.indexOfFirst { it.path == targetPath }
+                                                if (newIdx >= 0) {
+                                                    if (stackState.pos.roundToInt() != newIdx && !stackState.isMoving) {
+                                                        stackState.snapTo(newIdx.toFloat(), folders.lastIndex)
+                                                    }
+                                                } else {
+                                                    val clamped = stackState.pos.coerceIn(0f, folders.lastIndex.toFloat())
+                                                    stackState.snapTo(clamped, folders.lastIndex)
+                                                    savedCrateFolderPath = folders[clamped.roundToInt()].path
+                                                }
+                                            } else {
+                                                savedCrateFolderPath = folders[0].path
+                                            }
+                                        }
+
+                                        CrateStack(
+                                            folders = folders,
+                                            state = stackState,
+                                            lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                            topReserved = topReserved,
+                                            bottomReserved = bottomReserved,
+                                            useUnknownPlaceholders = true,
+                                            openOnFrontCardTap = false,
+                                            previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
+                                            thumbnailContent = { uriString, widthPx, heightPx, thumbMod ->
+                                                var settledUri by remember { mutableStateOf<String?>(null) }
+                                                LaunchedEffect(uriString, stackState.isMoving) {
+                                                    if (!stackState.isMoving) {
+                                                        settledUri = uriString
+                                                    }
+                                                }
+                                                val activeUri = settledUri
+                                                if (activeUri != null) {
+                                                    val req = remember(activeUri, widthPx, heightPx) {
+                                                        ImageRequest.Builder(context)
+                                                            .data(activeUri)
+                                                            .size(widthPx, heightPx)
+                                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                                            .diskCachePolicy(CachePolicy.ENABLED)
+                                                            .build()
+                                                    }
+                                                    AsyncImage(
+                                                        model = req,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = thumbMod,
+                                                    )
+                                                }
+                                            },
+                                            onOpenFolder = { idx ->
+                                                folders.getOrNull(idx)?.let { f ->
+                                                    savedCrateFolderPath = f.path
+                                                    onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                    CrateFolderStyle.POCKET -> {
+                                        HomePocketView(
+                                            folders = folders,
+                                            initialIndex = initialIndex,
+                                            preferences = state.preferences,
+                                            lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                            previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
+                                            topReserved = topReserved,
+                                            bottomReserved = bottomReserved,
+                                            hasRail = hasRail,
+                                            selectionManager = selectionManager,
+                                            onRequestPreviews = { paths ->
+                                                onAction(MediaPickerAction.RequestFolderPreviews(paths))
+                                            },
+                                            onSettledFolderPath = { path -> savedCrateFolderPath = path },
+                                            onOpenFolder = { f ->
+                                                savedCrateFolderPath = f.path
+                                                onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
+                                            },
+                                        )
+                                    }
+
+                                    CrateFolderStyle.INDEX -> {
+                                        HomeIndexView(
+                                            folders = folders,
+                                            initialIndex = initialIndex,
+                                            preferences = state.preferences,
+                                            lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                            previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
+                                            topReserved = topReserved,
+                                            bottomReserved = bottomReserved,
+                                            hasRail = hasRail,
+                                            selectionManager = selectionManager,
+                                            onRequestPreviews = { paths ->
+                                                onAction(MediaPickerAction.RequestFolderPreviews(paths))
+                                            },
+                                            onSettledFolderPath = { path -> savedCrateFolderPath = path },
+                                            onOpenFolder = { f ->
+                                                savedCrateFolderPath = f.path
+                                                onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
+                                            },
+                                        )
+                                    }
+
+                                    CrateFolderStyle.FLIP -> {
+                                        HomeFlipView(
+                                            folders = folders,
+                                            initialIndex = initialIndex,
+                                            preferences = state.preferences,
+                                            lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                            previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
+                                            topReserved = topReserved,
+                                            bottomReserved = bottomReserved,
+                                            hasRail = hasRail,
+                                            selectionManager = selectionManager,
+                                            onRequestPreviews = { paths ->
+                                                onAction(MediaPickerAction.RequestFolderPreviews(paths))
+                                            },
+                                            onSettledFolderPath = { path -> savedCrateFolderPath = path },
+                                            onOpenFolder = { f ->
+                                                savedCrateFolderPath = f.path
+                                                onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
+                                            },
+                                        )
+                                    }
+
+                                    CrateFolderStyle.TICKETS -> {
+                                        HomeTicketsView(
+                                            folders = folders,
+                                            initialIndex = initialIndex,
+                                            preferences = state.preferences,
+                                            lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                            previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
+                                            topReserved = topReserved,
+                                            bottomReserved = bottomReserved,
+                                            hasRail = hasRail,
+                                            selectionManager = selectionManager,
+                                            onRequestPreviews = { paths ->
+                                                onAction(MediaPickerAction.RequestFolderPreviews(paths))
+                                            },
+                                            onSettledFolderPath = { path -> savedCrateFolderPath = path },
+                                            onOpenFolder = { f ->
+                                                savedCrateFolderPath = f.path
+                                                onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
+                                            },
+                                        )
                                     }
                                 }
-
-                                LaunchedEffect(folders) {
-                                    if (folders.isEmpty()) return@LaunchedEffect
-                                    val targetPath = savedCrateFolderPath
-                                    if (targetPath != null) {
-                                        val newIdx = folders.indexOfFirst { it.path == targetPath }
-                                        if (newIdx >= 0) {
-                                            if (stackState.pos.roundToInt() != newIdx && !stackState.isMoving) {
-                                                stackState.snapTo(newIdx.toFloat(), folders.lastIndex)
-                                            }
-                                        } else {
-                                            val clamped = stackState.pos.coerceIn(0f, folders.lastIndex.toFloat())
-                                            stackState.snapTo(clamped, folders.lastIndex)
-                                            savedCrateFolderPath = folders[clamped.roundToInt()].path
-                                        }
-                                    } else {
-                                        savedCrateFolderPath = folders[0].path
-                                    }
-                                }
-
-                                CrateStack(
-                                    folders = folders,
-                                    state = stackState,
-                                    lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
-                                    topReserved = topReserved,
-                                    bottomReserved = bottomReserved,
-                                    useUnknownPlaceholders = true,
-                                    openOnFrontCardTap = false,
-                                    previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
-                                    thumbnailContent = { uriString, widthPx, heightPx, thumbMod ->
-                                        var settledUri by remember { mutableStateOf<String?>(null) }
-                                        LaunchedEffect(uriString, stackState.isMoving) {
-                                            if (!stackState.isMoving) {
-                                                settledUri = uriString
-                                            }
-                                        }
-                                        val activeUri = settledUri
-                                        if (activeUri != null) {
-                                            val req = remember(activeUri, widthPx, heightPx) {
-                                                ImageRequest.Builder(context)
-                                                    .data(activeUri)
-                                                    .size(widthPx, heightPx)
-                                                    .memoryCachePolicy(CachePolicy.ENABLED)
-                                                    .diskCachePolicy(CachePolicy.ENABLED)
-                                                    .build()
-                                            }
-                                            AsyncImage(
-                                                model = req,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = thumbMod,
-                                            )
-                                        }
-                                    },
-                                    onOpenFolder = { idx ->
-                                        folders.getOrNull(idx)?.let { f ->
-                                            savedCrateFolderPath = f.path
-                                            onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
                             } else {
                                 MediaView(
                                     recentlyPlayedVideo = state.recentlyPlayedVideo,
