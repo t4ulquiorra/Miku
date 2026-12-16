@@ -404,12 +404,16 @@ internal fun TopLevelNavState.navigationTransition(
         )
     }
     val parallax = if (isPredictive) PREDICTIVE_PARALLAX_FRACTION else PARALLAX_FRACTION
-    return slideInHorizontally(
-        initialOffsetX = { if (isPop) -(it * parallax).toInt() else it },
-        animationSpec = animationSpec,
-    ) togetherWith slideOutHorizontally(
-        targetOffsetX = { if (isPop) it else -(it * parallax).toInt() },
-        animationSpec = animationSpec,
+    return ContentTransform(
+        targetContentEnter = slideInHorizontally(
+            initialOffsetX = { if (isPop) -(it * parallax).toInt() else it },
+            animationSpec = animationSpec,
+        ),
+        initialContentExit = slideOutHorizontally(
+            targetOffsetX = { if (isPop) it else -(it * parallax).toInt() },
+            animationSpec = animationSpec,
+        ),
+        targetContentZIndex = if (isPop) -1f else 1f,
     )
 }
 

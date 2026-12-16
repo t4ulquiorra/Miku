@@ -86,6 +86,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.videopicker.navigation.MediaPickerRoute
 import dev.anilbeesetti.nextplayer.navigation.NextBottomRail
 import dev.anilbeesetti.nextplayer.navigation.NextNavigationRail
 import dev.anilbeesetti.nextplayer.navigation.TopLevelDestination
@@ -316,9 +317,9 @@ fun NavigationLayout(
     val fabFocusRequester = remember { FocusRequester() }
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val useNavRail = configuration.screenWidthDp >= 600 && isLandscape
-    val showNavigation =
-        state.currentStack.lastOrNull()?.let { state.topLevelContentKeys.contains(element = it) } ==
-            true
+    val topKey = state.currentStack.lastOrNull()
+    val showNavigation = topKey != null &&
+        (state.topLevelContentKeys.contains(element = topKey) || topKey is MediaPickerRoute)
     val navVisible = showNavigation && showBottomBar
     val railWidth = railWidthDp(
         winWidthDp = configuration.screenWidthDp,

@@ -112,6 +112,7 @@ import dev.anilbeesetti.nextplayer.core.model.MediaViewMode
 import dev.anilbeesetti.nextplayer.core.model.PlaylistSummary
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.core.ui.components.CrateStack
+import dev.anilbeesetti.nextplayer.core.ui.components.DeskBackground
 import dev.anilbeesetti.nextplayer.core.ui.components.rememberCrateStackState
 import kotlin.math.roundToInt
 import dev.anilbeesetti.nextplayer.core.ui.R
@@ -184,7 +185,7 @@ internal fun MediaPickerScreenContent(
     val hasMedia = (state.mediaDataState as? DataState.Success)?.value
         ?.let { it.folders.isNotEmpty() || it.videos.isNotEmpty() } == true
     val navigationBottomPadding = LocalNavigationBottomPadding.current
-    val railPadding = if (state.folderName == null) LocalNavigationRailPadding.current else 0.dp
+    val railPadding = LocalNavigationRailPadding.current
 
     // Re-enter the content region so its previously focused item is restored.
     val topBarDownModifier = if (isTv && hasMedia) {
@@ -251,7 +252,9 @@ internal fun MediaPickerScreenContent(
         if (selectionManager.isInSelectionMode) showSortCard = false
     }
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        DeskBackground(modifier = Modifier.fillMaxSize())
+        Scaffold(
         topBar = {
             if (!selectionManager.isInSelectionMode) {
                 val backContentDesc = stringResource(id = R.string.navigate_up)
@@ -650,6 +653,7 @@ internal fun MediaPickerScreenContent(
                 )
             }
         }
+        }
     }
 
     BackHandler(enabled = selectionManager.isInSelectionMode) {
@@ -659,18 +663,27 @@ internal fun MediaPickerScreenContent(
     val hasTopLevelOverlay = LocalHasTopLevelOverlay.current
     val setTopLevelOverlay = LocalTopLevelOverlaySetter.current
     if (hasTopLevelOverlay) {
+        var ownsOverlay by remember { mutableStateOf(value = false) }
         LaunchedEffect(showQuickSettingsDialog, state.preferences) {
-            setTopLevelOverlay {
-                LibraryViewSheet(
-                    isOpen = showQuickSettingsDialog,
-                    preferences = state.preferences,
-                    onUpdatePreferences = { onAction(MediaPickerAction.UpdateMenu(preferences = it)) },
-                    onDismiss = { showQuickSettingsDialog = false },
-                )
+            if (showQuickSettingsDialog || ownsOverlay) {
+                ownsOverlay = true
+                setTopLevelOverlay {
+                    LibraryViewSheet(
+                        isOpen = showQuickSettingsDialog,
+                        preferences = state.preferences,
+                        onUpdatePreferences = { onAction(MediaPickerAction.UpdateMenu(preferences = it)) },
+                        onDismiss = { showQuickSettingsDialog = false },
+                    )
+                }
             }
         }
         DisposableEffect(Unit) {
-            onDispose { setTopLevelOverlay(null) }
+            onDispose {
+                if (ownsOverlay) {
+                    setTopLevelOverlay(null)
+                    ownsOverlay = false
+                }
+            }
         }
     } else {
         LibraryViewSheet(

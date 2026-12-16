@@ -46,8 +46,15 @@ fun DeskBackground(
 private object DeskTileCache {
     private var feltTile: Bitmap? = null
     private var woodGrainTile: Bitmap? = null
+    private var cachedKey: Triple<Int, Int, Float>? = null
+    private var cachedDesk: ImageBitmap? = null
 
+    @Synchronized
     fun renderDesk(widthPx: Int, heightPx: Int, density: Float): ImageBitmap {
+        val key = Triple(widthPx, heightPx, density)
+        if (key == cachedKey) {
+            cachedDesk?.let { return it }
+        }
         val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = AndroidCanvas(out)
         val w = widthPx.toFloat()
@@ -103,7 +110,10 @@ private object DeskTileCache {
         val plankPaint = Paint().apply { shader = plankShader }
         canvas.drawRect(0f, 0f, w, h, plankPaint)
 
-        return out.asImageBitmap()
+        return out.asImageBitmap().also {
+            cachedKey = key
+            cachedDesk = it
+        }
     }
 
     @Synchronized

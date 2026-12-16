@@ -89,6 +89,9 @@ class MediaPickerViewModel(
         value = MediaPickerUiState(
             folderName = folderPath?.let { File(folderPath).prettyName },
             folderPath = folderPath,
+            mediaDataState = folderPath?.let { FolderMediaSeedCache.get(it) }
+                ?.let { DataState.Success(value = it) }
+                ?: DataState.Loading,
             preferences = preferencesRepository.applicationPreferences.value,
         ),
     )
@@ -118,7 +121,17 @@ class MediaPickerViewModel(
 
             is MediaPickerAction.OnPlayVideo -> output.playVideo(action.uri)
 
-            is MediaPickerAction.OnFolderClick -> output.openFolder(action.folderPath)
+            is MediaPickerAction.OnFolderClick -> {
+                if (stateInternal.value.settledCrateFolderPath == action.folderPath &&
+                    stateInternal.value.settledCrateVideos.isNotEmpty()
+                ) {
+                    FolderMediaSeedCache.put(
+                        action.folderPath,
+                        MediaHolder(folders = emptyList(), videos = stateInternal.value.settledCrateVideos),
+                    )
+                }
+                output.openFolder(action.folderPath)
+            }
 
             is MediaPickerAction.OnSettingsClick -> output.openSettings()
 
@@ -201,6 +214,10 @@ class MediaPickerViewModel(
             crateFrontVideosJob = viewModelScope.launch {
                 getSortedVideosUseCase(frontFolder.path).collect { videos ->
                     val direct = videos.filter { it.parentPath == frontFolder.path }
+                    FolderMediaSeedCache.put(
+                        frontFolder.path,
+                        MediaHolder(folders = emptyList(), videos = direct),
+                    )
                     val previews = direct.take(3).map { v ->
                         CrateCardVideoPreview(
                             title = v.displayName,
@@ -249,8 +266,10 @@ class MediaPickerViewModel(
 
     private fun collectMedia() {
         mediaCollectJob?.cancel()
-        stateInternal.update { currentState ->
-            currentState.copy(mediaDataState = DataState.Loading)
+        if (stateInternal.value.mediaDataState !is DataState.Success) {
+            stateInternal.update { currentState ->
+                currentState.copy(mediaDataState = DataState.Loading)
+            }
         }
         mediaCollectJob = viewModelScope.launch {
             launch {
@@ -724,4 +743,20 @@ sealed interface MediaPickerAction {
     data class CreatePlaylistWithSelection(val name: String) : MediaPickerAction
     data object DismissAddToPlaylist : MediaPickerAction
     data class CrateSettledOnFolder(val index: Int) : MediaPickerAction
+}
+
+internal object FolderMediaSeedCache {
+    private const val MAX_ENTRIES = 8
+    private val cache = object : LinkedHashMap<String, MediaHolder>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaHolder>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun put(folderPath: String, holder: MediaHolder) {
+        cache[folderPath] = holder
+    }
+
+    @Synchronized
+    fun get(folderPath: String): MediaHolder? = cache[folderPath]
 }
