@@ -506,7 +506,7 @@ private fun TicketFolderCard(
                     }
                     Text(
                         text = folder.name,
-                        color = HomeInk,
+                        color = PrototypeInk,
                         fontWeight = FontWeight.Bold,
                         fontSize = if (narrow) 15.sp else 18.sp,
                         lineHeight = if (narrow) 18.sp else 21.sp,
@@ -674,7 +674,7 @@ fun HomeIndexView(
                     val isLastPlayed = folder.path == lastPlayedFolderPath
                     val rowColor = when {
                         isSelected -> accentColor
-                        isFocused -> HomeInk
+                        isFocused -> PrototypeInk
                         dist == 1 -> HomeRowAdjInk
                         else -> HomeRowFarInk
                     }
@@ -876,7 +876,7 @@ private fun IndexHeroStage(
                 )
                 Text(
                     text = folder.name,
-                    color = HomeInk,
+                    color = PrototypeInk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     maxLines = 1,
@@ -1012,7 +1012,7 @@ private fun IndexWideStage(
             }
             Text(
                 text = folder.name,
-                color = HomeInk,
+                color = PrototypeInk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
                 maxLines = 2,
@@ -1264,7 +1264,7 @@ private fun PocketCard(
                         .width(photoW)
                         .height(photoH)
                         .rotate(3.5f)
-                        .border(2.dp, HomeInk, RoundedCornerShape(6.dp))
+                        .border(2.dp, PrototypeInk, RoundedCornerShape(6.dp))
                         .clip(RoundedCornerShape(6.dp)),
                 )
             }
@@ -1278,7 +1278,7 @@ private fun PocketCard(
                     .width(photoW)
                     .height(photoH)
                     .rotate(-4f)
-                    .border(2.dp, HomeInk, RoundedCornerShape(6.dp))
+                    .border(2.dp, PrototypeInk, RoundedCornerShape(6.dp))
                     .clip(RoundedCornerShape(6.dp)),
             )
         }
@@ -1311,7 +1311,7 @@ private fun PocketCard(
             ) {
                 Text(
                     text = folder.name,
-                    color = HomeInk,
+                    color = PrototypeInk,
                     fontWeight = FontWeight.Bold,
                     fontSize = (21f * u).coerceIn(13f, 32f).sp,
                     lineHeight = (24f * u).coerceIn(15f, 36f).sp,
@@ -1598,7 +1598,7 @@ fun HomeFlipView(
                         ) {
                             Text(
                                 text = folder.name,
-                                color = HomeInk,
+                                color = PrototypeInk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = if (compact) 14.sp else 18.sp,
                                 maxLines = 1,
@@ -1633,7 +1633,7 @@ fun HomeFlipView(
                         ) {
                             Text(
                                 text = activeFolder.name,
-                                color = HomeInk,
+                                color = PrototypeInk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = if (compact) 15.sp else 19.sp,
                                 maxLines = 1,
