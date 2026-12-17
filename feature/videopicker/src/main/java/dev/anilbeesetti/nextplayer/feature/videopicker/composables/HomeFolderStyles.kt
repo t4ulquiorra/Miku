@@ -72,8 +72,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -96,6 +98,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
@@ -107,6 +110,7 @@ import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.ui.components.CrateCardVideoPreview
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesque
+import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesqueCondensed
 import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
 import dev.anilbeesetti.nextplayer.core.ui.theme.LocalAppAccent
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
@@ -246,7 +250,7 @@ private fun NewStampBadge(
             fontFamily = JetBrainsMono,
             fontWeight = FontWeight.Bold,
             fontSize = fontSizeSp.sp,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.06.em,
             maxLines = 1,
         )
     }
@@ -269,7 +273,7 @@ private fun IndexCornerBadge(
             text = formatFolderIndex(index),
             color = Color.White,
             fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             fontSize = 9.sp,
             maxLines = 1,
         )
@@ -362,12 +366,12 @@ private fun OpenKeyButton(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                text = label,
+                text = label.uppercase(),
                 color = PrototypeInkPaper,
                 fontFamily = BricolageGrotesque,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontSize = fontSize,
-                letterSpacing = (0.16f * fontSize.value).sp,
+                letterSpacing = 0.16.em,
                 maxLines = 1,
             )
             Text(
@@ -616,9 +620,11 @@ private fun TicketFolderCard(
                     Text(
                         text = folder.name,
                         color = PrototypeInk,
+                        fontFamily = BricolageGrotesque,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (narrow) 15.sp else 18.sp,
-                        lineHeight = if (narrow) 18.sp else 21.sp,
+                        fontSize = if (narrow) 15.sp else 19.sp,
+                        lineHeight = if (narrow) 17.25.sp else 21.85.sp,
+                        letterSpacing = (-0.02).em,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -627,19 +633,23 @@ private fun TicketFolderCard(
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = formatFolderMeta(folder, showDuration),
+                        text = formatFolderMeta(folder, showDuration).uppercase(),
                         color = HomeMutedInk,
                         fontFamily = JetBrainsMono,
-                        fontSize = if (narrow) 9.5.sp else 10.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.10.em,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (showPath) {
                         Text(
-                            text = folder.path,
+                            text = folder.path.uppercase(),
                             color = HomeDimInk,
                             fontFamily = JetBrainsMono,
-                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.10.em,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -670,18 +680,20 @@ private fun TicketFolderCard(
                     Text(
                         text = folder.videosCount.toString(),
                         color = PrototypeInkPaper,
+                        fontFamily = BricolageGrotesque,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (narrow) 22.sp else 28.sp,
-                        lineHeight = if (narrow) 24.sp else 30.sp,
+                        fontSize = if (narrow) 23.sp else 30.sp,
+                        lineHeight = if (narrow) 23.sp else 30.sp,
+                        letterSpacing = (-0.04).em,
                         maxLines = 1,
                     )
                     Text(
                         text = if (folder.videosCount == 1) "VIDEO" else "VIDEOS",
                         color = PrototypeInkPaper.copy(alpha = 0.65f),
                         fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 8.5.sp,
-                        letterSpacing = 0.7.sp,
+                        letterSpacing = 0.12.em,
                         maxLines = 1,
                     )
                 }
@@ -790,6 +802,19 @@ fun HomeIndexView(
             Box(
                 modifier = listModifier
                     .clipToBounds()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to Color.Transparent,
+                                0.13f to Color.Black,
+                                0.93f to Color.Black,
+                                1.00f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                     .onSizeChanged { listHeightPx = it.height }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
@@ -898,20 +923,20 @@ fun HomeIndexView(
                                     color = metaColor,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.8.sp,
+                                    fontSize = if (narrow) 10.sp else 11.sp,
+                                    letterSpacing = 0.08.em,
                                     modifier = Modifier.width(30.dp),
                                 )
                                 Text(
                                     text = folder.name.uppercase(),
                                     color = rowColor,
-                                    fontFamily = BricolageGrotesque,
-                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = BricolageGrotesqueCondensed,
+                                    fontWeight = FontWeight.ExtraBold,
                                     fontSize = rowFontSize,
                                     lineHeight = rowHeight.value.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -919,9 +944,9 @@ fun HomeIndexView(
                                     color = if (isFocused) accentColor else HomeRowIndexInk,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.8.sp,
-                                    modifier = Modifier.offset(y = (-4).dp),
+                                    fontSize = if (narrow) 10.sp else 11.sp,
+                                    letterSpacing = 0.08.em,
+                                    modifier = Modifier.offset(y = (-5).dp),
                                 )
                             }
                         }
@@ -1073,29 +1098,29 @@ private fun IndexHeroStage(
                     text = folder.videosCount.toString().padStart(2, '0'),
                     color = HomeFolderPapers[index % HomeFolderPapers.size],
                     fontFamily = BricolageGrotesque,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 34.sp,
-                    lineHeight = 30.sp,
-                    letterSpacing = (-1.7).sp,
+                    lineHeight = 29.sp,
+                    letterSpacing = (-0.05).em,
                 )
                 Text(
                     text = folder.name,
                     color = PrototypeInk,
                     fontFamily = BricolageGrotesque,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp,
                     lineHeight = 19.2.sp,
-                    letterSpacing = (-0.16).sp,
+                    letterSpacing = (-0.01).em,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = formatFolderMeta(folder, showDuration),
+                    text = formatFolderMeta(folder, showDuration).uppercase(),
                     color = HomeMutedInk,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Medium,
                     fontSize = 10.5.sp,
-                    letterSpacing = 1.05.sp,
+                    letterSpacing = 0.10.em,
                     maxLines = 1,
                 )
             }
@@ -1229,10 +1254,10 @@ private fun IndexWideStage(
                     text = folder.videosCount.toString().padStart(2, '0'),
                     color = HomeFolderPapers[index % HomeFolderPapers.size],
                     fontFamily = BricolageGrotesque,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 48.sp,
-                    lineHeight = 42.sp,
-                    letterSpacing = (-2.4).sp,
+                    lineHeight = 41.sp,
+                    letterSpacing = (-0.05).em,
                 )
                 OpenKeyButton(accentColor = accentColor, onClick = onTap)
             }
@@ -1240,20 +1265,20 @@ private fun IndexWideStage(
                 text = folder.name,
                 color = PrototypeInk,
                 fontFamily = BricolageGrotesque,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
                 lineHeight = 19.2.sp,
-                letterSpacing = (-0.16).sp,
+                letterSpacing = (-0.01).em,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = formatFolderMeta(folder, showDuration),
+                text = formatFolderMeta(folder, showDuration).uppercase(),
                 color = HomeMutedInk,
                 fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Medium,
                 fontSize = 10.5.sp,
-                letterSpacing = 1.05.sp,
+                letterSpacing = 0.10.em,
                 maxLines = 1,
             )
         }
@@ -1554,9 +1579,11 @@ private fun PocketCard(
                 Text(
                     text = folder.name,
                     color = PrototypeInk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (21f * u).coerceIn(13f, 32f).sp,
-                    lineHeight = (24f * u).coerceIn(15f, 36f).sp,
+                    fontFamily = BricolageGrotesque,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (25f * u).coerceIn(14f, 34f).sp,
+                    lineHeight = (25.5f * u).coerceIn(15f, 35f).sp,
+                    letterSpacing = (-0.02).em,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -1572,25 +1599,31 @@ private fun PocketCard(
                 Text(
                     text = folder.videosCount.toString(),
                     color = paperColor,
+                    fontFamily = BricolageGrotesque,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = (48f * u).coerceIn(26f, 76f).sp,
-                    lineHeight = (50f * u).coerceIn(28f, 78f).sp,
+                    fontSize = (60f * u).coerceIn(28f, 84f).sp,
+                    lineHeight = (60f * u).coerceIn(28f, 84f).sp,
+                    letterSpacing = (-0.04).em,
                     maxLines = 1,
                 )
                 Text(
-                    text = formatFolderMeta(folder, showDuration),
+                    text = formatFolderMeta(folder, showDuration).uppercase(),
                     color = HomeMutedInk,
                     fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Normal,
                     fontSize = (10f * u).coerceIn(8f, 13f).sp,
+                    letterSpacing = 0.10.em,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (showPath) {
                     Text(
-                        text = folder.path,
+                        text = folder.path.uppercase(),
                         color = HomeDimInk,
                         fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Normal,
                         fontSize = (8.5f * u).coerceIn(7f, 11f).sp,
+                        letterSpacing = 0.10.em,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1621,8 +1654,9 @@ private fun PocketProgressFooter(
             text = "${formatFolderIndex(activeIndex)} / ${total.toString().padStart(2, '0')}",
             color = HomeMutedInk,
             fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             fontSize = 10.sp,
+            letterSpacing = 0.14.em,
         )
         Box(
             modifier = Modifier
@@ -1842,16 +1876,20 @@ fun HomeFlipView(
                             Text(
                                 text = folder.name,
                                 color = PrototypeInk,
+                                fontFamily = BricolageGrotesque,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = if (compact) 14.sp else 18.sp,
+                                fontSize = if (compact) 15.sp else 19.sp,
+                                letterSpacing = (-0.02).em,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = formatFolderMeta(folder, preferences.showFolderDurationField),
+                                text = formatFolderMeta(folder, preferences.showFolderDurationField).uppercase(),
                                 color = HomeMutedInk,
                                 fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Normal,
                                 fontSize = 10.sp,
+                                letterSpacing = 0.10.em,
                                 maxLines = 1,
                             )
                         }
@@ -1877,8 +1915,10 @@ fun HomeFlipView(
                             Text(
                                 text = activeFolder.name,
                                 color = PrototypeInk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (compact) 15.sp else 19.sp,
+                                fontFamily = BricolageGrotesque,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = if (compact) 18.sp else 24.sp,
+                                letterSpacing = (-0.035).em,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -1889,10 +1929,12 @@ fun HomeFlipView(
                             )
                         }
                         Text(
-                            text = "${formatFolderIndex(activeIdx)} / ${folders.size.toString().padStart(2, '0')} · ${formatFolderMeta(activeFolder, preferences.showFolderDurationField)}",
+                            text = "${formatFolderIndex(activeIdx)} / ${folders.size.toString().padStart(2, '0')} · ${formatFolderMeta(activeFolder, preferences.showFolderDurationField)}".uppercase(),
                             color = HomeMutedInk,
                             fontFamily = JetBrainsMono,
-                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.10.em,
                             maxLines = 1,
                         )
                     }

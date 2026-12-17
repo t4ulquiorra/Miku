@@ -1,16 +1,39 @@
 package dev.anilbeesetti.nextplayer.core.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import dev.anilbeesetti.nextplayer.core.ui.R
 
 // Bundled fonts from prototype.html
+@OptIn(ExperimentalTextApi::class)
 val BricolageGrotesque = FontFamily(
     Font(R.font.bricolage_grotesque_regular, FontWeight.Normal),
     Font(R.font.bricolage_grotesque_medium, FontWeight.Medium),
     Font(R.font.bricolage_grotesque_bold, FontWeight.Bold),
+    Font(
+        resId = R.font.bricolage_grotesque_variable,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(800),
+            FontVariation.width(100f),
+        ),
+    ),
+)
+
+@OptIn(ExperimentalTextApi::class)
+val BricolageGrotesqueCondensed = FontFamily(
+    Font(
+        resId = R.font.bricolage_grotesque_variable,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(800),
+            FontVariation.width(75f),
+        ),
+    ),
 )
 
 val JetBrainsMono = FontFamily(
