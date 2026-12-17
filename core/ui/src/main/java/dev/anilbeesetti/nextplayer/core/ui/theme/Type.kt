@@ -31,7 +31,7 @@ private object VariableAssetFontLoader : AndroidFont.TypefaceLoader {
         return ResourcesCompat.getFont(context, vFont.fallbackResId)
     }
 
-    override suspend fun load(context: Context, font: AndroidFont): Typeface? =
+    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? =
         loadBlocking(context, font)
 }
 
