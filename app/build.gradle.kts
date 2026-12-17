@@ -46,6 +46,10 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        noCompress += "ttf"
+    }
+
     testOptions {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
         unitTests.isIncludeAndroidResources = true
