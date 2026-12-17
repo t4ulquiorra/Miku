@@ -10,9 +10,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +48,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -54,25 +60,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -84,6 +100,7 @@ import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
 import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.ui.components.CrateCardVideoPreview
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
+import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesque
 import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
 import dev.anilbeesetti.nextplayer.core.ui.theme.LocalAppAccent
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInk
@@ -276,35 +293,109 @@ private fun SelectionCheckPill(
     }
 }
 
+private val HomeKeyCream = Color(0xFFD9CBA6)
+private val HomeKeyShadow = Color(0xFF8D7F58)
+private val HomeKeyHoleDark = Color(0xFF0D0C0A)
+private val HomeKeyStampRed = Color(0xFFC23A12)
+private val HomeRowIndexInk = Color(0xFF5E5640)
+
 @Composable
 private fun OpenKeyButton(
     accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    label: String = "OPEN",
 ) {
-    val hPad = if (compact) 12.dp else 16.dp
-    val vPad = if (compact) 7.dp else 9.dp
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val shape = RoundedCornerShape(topStart = 4.dp, topEnd = 9.dp, bottomEnd = 9.dp, bottomStart = 4.dp)
+    val startPad = if (compact) 30.dp else 32.dp
+    val endPad = if (compact) 13.dp else 18.dp
+    val vPad = if (compact) 9.dp else 11.dp
+    val fontSize = if (compact) 12.sp else 13.sp
+    val lipDp = if (pressed) 1.dp else 3.dp
+    val pressOffsetY = if (pressed) 2.dp else 0.dp
+
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(HomeOpenButtonShadow)
-            .padding(bottom = 3.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(accentColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = hPad, vertical = vPad),
+            .graphicsLayer {
+                rotationZ = -1.5f
+                translationY = pressOffsetY.toPx()
+            }
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(shape)
+            .background(HomeKeyShadow)
+            .padding(bottom = lipDp)
+            .clip(shape)
+            .background(HomeKeyCream)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .drawBehind {
+                val holeCenter = Offset(15.dp.toPx(), size.height / 2f)
+                drawCircle(
+                    color = PrototypeInkPaper.copy(alpha = 0.4f),
+                    radius = 4.8.dp.toPx(),
+                    center = holeCenter,
+                )
+                drawCircle(
+                    color = HomeKeyHoleDark,
+                    radius = 3.4.dp.toPx(),
+                    center = holeCenter,
+                )
+            }
+            .padding(start = startPad, end = endPad, top = vPad, bottom = vPad),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "OPEN →",
-            color = Color.White,
-            fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (compact) 10.sp else 11.sp,
-            letterSpacing = 0.8.sp,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(
+                text = label,
+                color = PrototypeInkPaper,
+                fontFamily = BricolageGrotesque,
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize,
+                letterSpacing = (0.16f * fontSize.value).sp,
+                maxLines = 1,
+            )
+            Text(
+                text = "▸",
+                color = HomeKeyStampRed,
+                fontSize = (fontSize.value * 1.15f).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private class TicketNotchedShape(
+    private val cornerRadius: Dp,
+    private val stubWidth: Dp,
+    private val notchRadius: Dp,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val rPx = with(density) { cornerRadius.toPx() }
+        val seamX = size.width - with(density) { stubWidth.toPx() }
+        val notchPx = with(density) { notchRadius.toPx() }
+        val base = Path().apply {
+            addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(rPx, rPx)))
+        }
+        val notches = Path().apply {
+            addOval(Rect(center = Offset(seamX, 0f), radius = notchPx))
+            addOval(Rect(center = Offset(seamX, size.height), radius = notchPx))
+        }
+        val result = Path().apply { op(base, notches, PathOperation.Difference) }
+        return Outline.Generic(result)
     }
 }
 
@@ -430,6 +521,14 @@ private fun TicketFolderCard(
         isLastPlayed -> accentColor.copy(alpha = 0.65f)
         else -> HomeDarkBorder
     }
+    val ticketShape = remember(stubWidth) {
+        TicketNotchedShape(
+            cornerRadius = 10.dp,
+            stubWidth = stubWidth,
+            notchRadius = 9.dp,
+        )
+    }
+    val borderStrokeWidth = if (isSelected) 2.dp else 1.dp
 
     Box(
         modifier = Modifier
@@ -440,18 +539,21 @@ private fun TicketFolderCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(cardHeight)
-                .shadow(4.dp, RoundedCornerShape(10.dp))
-                .clip(RoundedCornerShape(10.dp))
+                .shadow(4.dp, ticketShape)
+                .clip(ticketShape)
                 .background(Brush.verticalGradient(listOf(HomeDarkTop, HomeDarkBot)))
-                .border(
-                    width = if (isSelected) 2.dp else 1.dp,
-                    color = borderColor,
-                    shape = RoundedCornerShape(10.dp),
-                )
                 .combinedClickable(
                     onClick = onTap,
                     onLongClick = onLongPress,
-                ),
+                )
+                .drawWithContent {
+                    drawContent()
+                    drawOutline(
+                        outline = ticketShape.createOutline(size, layoutDirection, this),
+                        color = borderColor,
+                        style = Stroke(width = borderStrokeWidth.toPx()),
+                    )
+                },
         ) {
             if (showThumbnail) {
                 Box(
@@ -553,17 +655,6 @@ private fun TicketFolderCard(
                             strokeWidth = 2.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx)),
                         )
-                        val notchR = 7.5.dp.toPx()
-                        drawCircle(
-                            color = HomeDarkBot,
-                            radius = notchR,
-                            center = Offset(0f, 0f),
-                        )
-                        drawCircle(
-                            color = HomeDarkBot,
-                            radius = notchR,
-                            center = Offset(0f, size.height),
-                        )
                     }
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -621,12 +712,15 @@ fun HomeIndexView(
     modifier: Modifier = Modifier,
 ) {
     val accentColor = LocalAppAccent.current.color
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0)),
-    )
-    var focusedIndex by remember(folders.size) {
-        mutableIntStateOf(initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0)))
-    }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val safeInitial = initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0))
+    val listState = rememberLazyListState()
+    var focusedIndex by remember(folders.size) { mutableIntStateOf(safeInitial) }
+    var listHeightPx by remember { mutableIntStateOf(0) }
+    var lightLineYPx by remember { mutableFloatStateOf(-1f) }
+    var hasInitializedScroll by remember(folders.size) { mutableStateOf(false) }
+    var wasScrolling by remember { mutableStateOf(false) }
     val focusedFolder = folders.getOrNull(focusedIndex) ?: folders.firstOrNull() ?: return
 
     LaunchedEffect(focusedIndex, folders) {
@@ -651,18 +745,74 @@ fun HomeIndexView(
         val startPad = rememberRailGapStartPadding(hasRail, sc)
 
         val rowHeight = if (stacked) {
-            if (narrow) 42.dp else (availH / 16f).coerceIn(44.dp, 56.dp)
+            if (narrow) 40.dp else (availH / 16f).coerceIn(44.dp, 56.dp)
         } else {
             (availH / 9.2f).coerceIn(44.dp, 64.dp)
         }
-        val rowFontSize = (rowHeight.value * 0.62f).coerceIn(22f, 40f).sp
+        val rhPx = with(density) { rowHeight.toPx() }.coerceAtLeast(1f)
+        val padPx = (listHeightPx - rhPx).coerceAtLeast(0f)
+        val padDp = with(density) { padPx.toDp() }
+        val defaultRatio = if (stacked) 0.30f else 0.34f
+        val rowFontSize = (rowHeight.value * 0.76f).sp
         val previews = previewsForFolder(focusedFolder)
+
+        // Initialize light line and position initialIndex directly on it
+        LaunchedEffect(listHeightPx, stacked, folders.size) {
+            if (listHeightPx > 0 && !hasInitializedScroll) {
+                val fl = max(rhPx / 2f, listHeightPx * defaultRatio)
+                lightLineYPx = fl
+                val targetScroll = (padPx + safeInitial * rhPx + rhPx / 2f - fl).coerceAtLeast(0f)
+                if (targetScroll < padPx) {
+                    listState.scrollToItem(0, targetScroll.roundToInt())
+                } else {
+                    val pastPad = targetScroll - padPx
+                    val idx = (pastPad / rhPx).toInt().coerceIn(0, (folders.size - 1).coerceAtLeast(0))
+                    val off = (pastPad % rhPx).roundToInt()
+                    listState.scrollToItem(idx, off)
+                }
+                focusedIndex = safeInitial
+                hasInitializedScroll = true
+            }
+        }
+
+        // Update focusedIndex as rows scroll past lightLineYPx, and settle on lightLineYPx when scroll stops
+        LaunchedEffect(listState, hasInitializedScroll) {
+            if (!hasInitializedScroll) return@LaunchedEffect
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                val fl = if (lightLineYPx > 0f) lightLineYPx else max(rhPx / 2f, listHeightPx * defaultRatio)
+                val closest = layout.visibleItemsInfo.minByOrNull { item ->
+                    val center = (item.offset - layout.viewportStartOffset) + item.size / 2f
+                    abs(center - fl)
+                }?.index
+                listState.isScrollInProgress to closest
+            }.collect { (scrolling, closestIdx) ->
+                if (scrolling) {
+                    wasScrolling = true
+                    if (closestIdx != null && closestIdx in folders.indices && closestIdx != focusedIndex) {
+                        focusedIndex = closestIdx
+                    }
+                } else if (wasScrolling) {
+                    wasScrolling = false
+                    val layout = listState.layoutInfo
+                    val fl = if (lightLineYPx > 0f) lightLineYPx else max(rhPx / 2f, listHeightPx * defaultRatio)
+                    val targetItem = layout.visibleItemsInfo.find { it.index == focusedIndex }
+                    if (targetItem != null) {
+                        val center = (targetItem.offset - layout.viewportStartOffset) + targetItem.size / 2f
+                        val delta = center - fl
+                        if (abs(delta) > 1.5f) {
+                            scope.launch { listState.animateScrollBy(delta) }
+                        }
+                    }
+                }
+            }
+        }
 
         val rowList: @Composable (Modifier) -> Unit = { listModifier ->
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(vertical = 8.dp),
-                modifier = listModifier,
+                contentPadding = PaddingValues(top = padDp, bottom = padDp),
+                modifier = listModifier.onSizeChanged { listHeightPx = it.height },
             ) {
                 itemsIndexed(
                     items = folders,
@@ -678,6 +828,7 @@ fun HomeIndexView(
                         dist == 1 -> HomeRowAdjInk
                         else -> HomeRowFarInk
                     }
+                    val metaColor = if (isFocused || isLastPlayed) accentColor else HomeRowIndexInk
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -690,6 +841,12 @@ fun HomeIndexView(
                                     } else if (focusedIndex == index) {
                                         onOpenFolder(folder)
                                     } else {
+                                        // Tap a dim/near name: move the light line to its current screen Y without scrolling
+                                        val layout = listState.layoutInfo
+                                        val itemInfo = layout.visibleItemsInfo.find { it.index == index }
+                                        if (itemInfo != null) {
+                                            lightLineYPx = (itemInfo.offset - layout.viewportStartOffset) + itemInfo.size / 2f
+                                        }
                                         focusedIndex = index
                                     }
                                 },
@@ -699,29 +856,33 @@ fun HomeIndexView(
                     ) {
                         Text(
                             text = formatFolderIndex(index),
-                            color = if (isFocused || isLastPlayed) accentColor else HomeDimInk,
+                            color = metaColor,
                             fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 10.sp,
-                            modifier = Modifier.width(28.dp),
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.width(30.dp),
                         )
                         Text(
                             text = folder.name.uppercase(),
                             color = rowColor,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = BricolageGrotesque,
+                            fontWeight = FontWeight.Bold,
                             fontSize = rowFontSize,
-                            letterSpacing = (-0.5).sp,
+                            lineHeight = rowHeight.value.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = folder.videosCount.toString().padStart(2, '0'),
-                            color = if (isFocused) accentColor else HomeDimInk,
+                            color = if (isFocused) accentColor else HomeRowIndexInk,
                             fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.offset(y = (-4).dp),
                         )
                     }
                 }
@@ -870,23 +1031,30 @@ private fun IndexHeroStage(
                 Text(
                     text = folder.videosCount.toString().padStart(2, '0'),
                     color = HomeFolderPapers[index % HomeFolderPapers.size],
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 30.sp,
-                    lineHeight = 32.sp,
+                    fontFamily = BricolageGrotesque,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 34.sp,
+                    lineHeight = 30.sp,
+                    letterSpacing = (-1.7).sp,
                 )
                 Text(
                     text = folder.name,
                     color = PrototypeInk,
+                    fontFamily = BricolageGrotesque,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    maxLines = 1,
+                    fontSize = 16.sp,
+                    lineHeight = 19.2.sp,
+                    letterSpacing = (-0.16).sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = formatFolderMeta(folder, showDuration),
                     color = HomeMutedInk,
                     fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 1.05.sp,
                     maxLines = 1,
                 )
             }
@@ -929,43 +1097,14 @@ private fun IndexWideStage(
     ) {
         if (showThumbnail) {
             val mainThumbH = (stageWidth * 0.54f).coerceIn(110.dp, 220.dp)
+            val hasPieces = !compact && folder.videosCount >= 2 && previews.size >= 2
+            val showLeftPrint = !compact && folder.videosCount >= 3 && previews.size >= 3
+            val rightThumbUri = if (previews.size >= 3) previews[2].uriString else previews.getOrNull(1)?.uriString
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(mainThumbH + if (!compact && previews.size > 1) 28.dp else 0.dp),
+                    .height(mainThumbH + if (hasPieces) 44.dp else 0.dp),
             ) {
-                if (!compact && previews.size > 2) {
-                    val f3W = stageWidth * 0.38f
-                    val f3H = f3W * 0.62f
-                    FolderThumbImage(
-                        uriString = previews[2].uriString,
-                        widthDp = f3W,
-                        heightDp = f3H,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .width(f3W)
-                            .height(f3H)
-                            .rotate(2.5f)
-                            .border(2.dp, HomeFolderPapers[(index + 2) % HomeFolderPapers.size], RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp)),
-                    )
-                }
-                if (!compact && previews.size > 1) {
-                    val f2W = stageWidth * 0.44f
-                    val f2H = f2W * 0.62f
-                    FolderThumbImage(
-                        uriString = previews[1].uriString,
-                        widthDp = f2W,
-                        heightDp = f2H,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .width(f2W)
-                            .height(f2H)
-                            .rotate(-3f)
-                            .border(2.dp, HomeFolderPapers[(index + 1) % HomeFolderPapers.size], RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp)),
-                    )
-                }
                 FolderThumbImage(
                     uriString = previews.firstOrNull()?.uriString,
                     widthDp = stageWidth,
@@ -973,9 +1112,53 @@ private fun IndexWideStage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(mainThumbH)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, HomeDarkBorder, RoundedCornerShape(8.dp)),
+                        .shadow(12.dp, RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, HomeDarkBorder, RoundedCornerShape(4.dp)),
                 )
+                if (showLeftPrint) {
+                    val f2W = stageWidth * 0.44f
+                    val f2H = f2W * 0.56f
+                    val paperFrame = HomeFolderPapers[(index + 1) % HomeFolderPapers.size]
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .offset(x = (-6).dp, y = 0.dp)
+                            .rotate(-3f)
+                            .shadow(10.dp, RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(paperFrame)
+                            .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 14.dp),
+                    ) {
+                        FolderThumbImage(
+                            uriString = previews[1].uriString,
+                            widthDp = f2W,
+                            heightDp = f2H,
+                            modifier = Modifier
+                                .width(f2W)
+                                .height(f2H)
+                                .clip(RoundedCornerShape(2.dp)),
+                        )
+                    }
+                }
+                if (hasPieces && rightThumbUri != null) {
+                    val f3W = stageWidth * 0.38f
+                    val f3H = f3W * 0.56f
+                    FolderThumbImage(
+                        uriString = rightThumbUri,
+                        widthDp = f3W,
+                        heightDp = f3H,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = (-4).dp, y = 6.dp)
+                            .width(f3W)
+                            .height(f3H)
+                            .rotate(2f)
+                            .shadow(10.dp, RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(3.dp))
+                            .border(1.dp, HomeDarkBorder, RoundedCornerShape(3.dp)),
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -1004,17 +1187,22 @@ private fun IndexWideStage(
                 Text(
                     text = folder.videosCount.toString().padStart(2, '0'),
                     color = HomeFolderPapers[index % HomeFolderPapers.size],
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 42.sp,
-                    lineHeight = 44.sp,
+                    fontFamily = BricolageGrotesque,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 48.sp,
+                    lineHeight = 42.sp,
+                    letterSpacing = (-2.4).sp,
                 )
                 OpenKeyButton(accentColor = accentColor, onClick = onTap)
             }
             Text(
                 text = folder.name,
                 color = PrototypeInk,
+                fontFamily = BricolageGrotesque,
                 fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
+                fontSize = 16.sp,
+                lineHeight = 19.2.sp,
+                letterSpacing = (-0.16).sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1022,7 +1210,9 @@ private fun IndexWideStage(
                 text = formatFolderMeta(folder, showDuration),
                 color = HomeMutedInk,
                 fontFamily = JetBrainsMono,
-                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 10.5.sp,
+                letterSpacing = 1.05.sp,
                 maxLines = 1,
             )
         }
@@ -1203,6 +1393,13 @@ private fun PocketCard(
     val photoW = (cardW * 0.72f)
     val photoH = (photoW * 0.58f)
 
+    val pocketShape = RoundedCornerShape(
+        topStart = (6f * u).dp,
+        topEnd = (22f * u).dp,
+        bottomStart = (8f * u).dp,
+        bottomEnd = (8f * u).dp,
+    )
+
     Box(
         modifier = Modifier
             .width(cardW)
@@ -1210,20 +1407,24 @@ private fun PocketCard(
             .graphicsLayer {
                 translationY = liftDp.toPx()
                 alpha = brightness
-            }
-            .combinedClickable(onClick = onTap, onLongClick = onLongPress),
+            },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        // Back paper + tab
         Box(
             modifier = Modifier
                 .width(cardW)
                 .height(backH)
                 .align(Alignment.BottomCenter)
-                .shadow((6f * u).dp, RoundedCornerShape(topStart = (6f * u).dp, topEnd = (22f * u).dp, bottomStart = (8f * u).dp, bottomEnd = (8f * u).dp))
-                .clip(RoundedCornerShape(topStart = (6f * u).dp, topEnd = (22f * u).dp, bottomStart = (8f * u).dp, bottomEnd = (8f * u).dp))
-                .background(paperColor),
+                .shadow((6f * u).dp, pocketShape)
+                .clip(pocketShape)
+                .combinedClickable(onClick = onTap, onLongClick = onLongPress),
         ) {
+            // Back paper + tab
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(paperColor),
+            ) {
             Box(
                 modifier = Modifier
                     .padding(top = (8f * u).dp, start = (10f * u).dp)
@@ -1354,6 +1555,7 @@ private fun PocketCard(
                     )
                 }
             }
+        }
         }
     }
 }
