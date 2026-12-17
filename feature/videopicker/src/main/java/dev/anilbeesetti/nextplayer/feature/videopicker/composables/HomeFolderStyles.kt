@@ -1,8 +1,11 @@
 package dev.anilbeesetti.nextplayer.feature.videopicker.composables
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -10,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -48,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -79,6 +83,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -111,6 +117,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -715,21 +722,12 @@ fun HomeIndexView(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val safeInitial = initialIndex.coerceIn(0, (folders.size - 1).coerceAtLeast(0))
-    val listState = rememberLazyListState()
-    var focusedIndex by remember(folders.size) { mutableIntStateOf(safeInitial) }
+    val scrollAnim = remember { Animatable(0f) }
     var listHeightPx by remember { mutableIntStateOf(0) }
     var lightLineYPx by remember { mutableFloatStateOf(-1f) }
-    var hasInitializedScroll by remember(folders.size) { mutableStateOf(false) }
-    var wasScrolling by remember { mutableStateOf(false) }
-    val focusedFolder = folders.getOrNull(focusedIndex) ?: folders.firstOrNull() ?: return
-
-    LaunchedEffect(focusedIndex, folders) {
-        val paths = (-1..2).mapNotNull { offset ->
-            folders.getOrNull(focusedIndex + offset)?.path
-        }
-        if (paths.isNotEmpty()) onRequestPreviews(paths)
-        folders.getOrNull(focusedIndex)?.let { onSettledFolderPath(it.path) }
-    }
+    var userMoved by remember { mutableStateOf(false) }
+    var isPointerDown by remember { mutableStateOf(false) }
+    var flingJob by remember { mutableStateOf<Job?>(null) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -750,140 +748,183 @@ fun HomeIndexView(
             (availH / 9.2f).coerceIn(44.dp, 64.dp)
         }
         val rhPx = with(density) { rowHeight.toPx() }.coerceAtLeast(1f)
-        val padPx = (listHeightPx - rhPx).coerceAtLeast(0f)
-        val padDp = with(density) { padPx.toDp() }
+        val maxScroll = ((folders.size - 1).coerceAtLeast(0) * rhPx)
         val defaultRatio = if (stacked) 0.30f else 0.34f
         val rowFontSize = (rowHeight.value * 0.76f).sp
-        val previews = previewsForFolder(focusedFolder)
+        val decay = remember { exponentialDecay<Float>(frictionMultiplier = 1.6f) }
 
-        // Initialize light line and position initialIndex directly on it
-        LaunchedEffect(listHeightPx, stacked, folders.size) {
-            if (listHeightPx > 0 && !hasInitializedScroll) {
-                val fl = max(rhPx / 2f, listHeightPx * defaultRatio)
-                lightLineYPx = fl
-                val targetScroll = (padPx + safeInitial * rhPx + rhPx / 2f - fl).coerceAtLeast(0f)
-                if (targetScroll < padPx) {
-                    listState.scrollToItem(0, targetScroll.roundToInt())
-                } else {
-                    val pastPad = targetScroll - padPx
-                    val idx = (pastPad / rhPx).toInt().coerceIn(0, (folders.size - 1).coerceAtLeast(0))
-                    val off = (pastPad % rhPx).roundToInt()
-                    listState.scrollToItem(idx, off)
-                }
-                focusedIndex = safeInitial
-                hasInitializedScroll = true
+        val focusedIndex by remember(folders.size, rhPx) {
+            derivedStateOf {
+                (scrollAnim.value / rhPx).roundToInt().coerceIn(0, (folders.size - 1).coerceAtLeast(0))
             }
         }
+        val focusedFolder = folders.getOrNull(focusedIndex) ?: folders.firstOrNull() ?: return@BoxWithConstraints
+        val previews = previewsForFolder(focusedFolder)
 
-        // Update focusedIndex as rows scroll past lightLineYPx, and settle on lightLineYPx when scroll stops
-        LaunchedEffect(listState, hasInitializedScroll) {
-            if (!hasInitializedScroll) return@LaunchedEffect
-            snapshotFlow {
-                val layout = listState.layoutInfo
-                val fl = if (lightLineYPx > 0f) lightLineYPx else max(rhPx / 2f, listHeightPx * defaultRatio)
-                val closest = layout.visibleItemsInfo.minByOrNull { item ->
-                    val center = (item.offset - layout.viewportStartOffset) + item.size / 2f
-                    abs(center - fl)
-                }?.index
-                listState.isScrollInProgress to closest
-            }.collect { (scrolling, closestIdx) ->
-                if (scrolling) {
-                    wasScrolling = true
-                    if (closestIdx != null && closestIdx in folders.indices && closestIdx != focusedIndex) {
-                        focusedIndex = closestIdx
-                    }
-                } else if (wasScrolling) {
-                    wasScrolling = false
-                    val layout = listState.layoutInfo
-                    val fl = if (lightLineYPx > 0f) lightLineYPx else max(rhPx / 2f, listHeightPx * defaultRatio)
-                    val targetItem = layout.visibleItemsInfo.find { it.index == focusedIndex }
-                    if (targetItem != null) {
-                        val center = (targetItem.offset - layout.viewportStartOffset) + targetItem.size / 2f
-                        val delta = center - fl
-                        if (abs(delta) > 1.5f) {
-                            scope.launch { listState.animateScrollBy(delta) }
-                        }
+        LaunchedEffect(focusedIndex, folders) {
+            val paths = (-1..2).mapNotNull { offset ->
+                folders.getOrNull(focusedIndex + offset)?.path
+            }
+            if (paths.isNotEmpty()) onRequestPreviews(paths)
+            folders.getOrNull(focusedIndex)?.let { onSettledFolderPath(it.path) }
+        }
+
+        // Keep bounds updated and place initialIndex on the light line until the user interacts
+        LaunchedEffect(listHeightPx, stacked, folders.size, rhPx) {
+            scrollAnim.updateBounds(lowerBound = 0f, upperBound = maxScroll)
+            if (listHeightPx > 0) {
+                if (!userMoved) {
+                    lightLineYPx = max(rhPx / 2f, listHeightPx * defaultRatio)
+                    scrollAnim.snapTo((safeInitial * rhPx).coerceIn(0f, maxScroll))
+                } else {
+                    val maxL = max(rhPx / 2f, listHeightPx - rhPx / 2f)
+                    lightLineYPx = lightLineYPx.coerceIn(rhPx / 2f, maxL)
+                    if (scrollAnim.value > maxScroll) {
+                        scrollAnim.snapTo(maxScroll)
                     }
                 }
             }
         }
 
         val rowList: @Composable (Modifier) -> Unit = { listModifier ->
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(top = padDp, bottom = padDp),
-                modifier = listModifier.onSizeChanged { listHeightPx = it.height },
-            ) {
-                itemsIndexed(
-                    items = folders,
-                    key = { _, f -> f.path },
-                ) { index, folder ->
-                    val isFocused = index == focusedIndex
-                    val dist = abs(index - focusedIndex)
-                    val isSelected = selectionManager.isFolderSelected(folder)
-                    val isLastPlayed = folder.path == lastPlayedFolderPath
-                    val rowColor = when {
-                        isSelected -> accentColor
-                        isFocused -> PrototypeInk
-                        dist == 1 -> HomeRowAdjInk
-                        else -> HomeRowFarInk
+            Box(
+                modifier = listModifier
+                    .clipToBounds()
+                    .onSizeChanged { listHeightPx = it.height }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val anyDown = event.changes.any { it.pressed }
+                                if (anyDown && !isPointerDown) {
+                                    isPointerDown = true
+                                    flingJob?.cancel()
+                                    scope.launch { scrollAnim.stop() }
+                                } else if (!anyDown && isPointerDown) {
+                                    isPointerDown = false
+                                }
+                            }
+                        }
                     }
-                    val metaColor = if (isFocused || isLastPlayed) accentColor else HomeRowIndexInk
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(rowHeight)
-                            .combinedClickable(
-                                onClick = {
-                                    if (selectionManager.isInSelectionMode) {
-                                        selectionManager.toggleFolderSelection(folder)
-                                    } else if (focusedIndex == index) {
-                                        onOpenFolder(folder)
-                                    } else {
-                                        // Tap a dim/near name: move the light line to its current screen Y without scrolling
-                                        val layout = listState.layoutInfo
-                                        val itemInfo = layout.visibleItemsInfo.find { it.index == index }
-                                        if (itemInfo != null) {
-                                            lightLineYPx = (itemInfo.offset - layout.viewportStartOffset) + itemInfo.size / 2f
-                                        }
-                                        focusedIndex = index
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            userMoved = true
+                            flingJob?.cancel()
+                            val next = (scrollAnim.value - delta).coerceIn(0f, maxScroll)
+                            scope.launch { scrollAnim.snapTo(next) }
+                        },
+                        onDragStopped = { velocity ->
+                            userMoved = true
+                            flingJob?.cancel()
+                            flingJob = scope.launch {
+                                if (abs(velocity) > 50f) {
+                                    scrollAnim.animateDecay(-velocity, decay)
+                                }
+                                if (!isPointerDown) {
+                                    val targetIdx = (scrollAnim.value / rhPx).roundToInt()
+                                        .coerceIn(0, (folders.size - 1).coerceAtLeast(0))
+                                    val target = targetIdx * rhPx
+                                    val d = abs(target - scrollAnim.value)
+                                    if (d >= 1f) {
+                                        val dur = min(200, (70 + d * 1.4f).toInt()).coerceAtLeast(70)
+                                        scrollAnim.animateTo(
+                                            targetValue = target,
+                                            animationSpec = tween(
+                                                durationMillis = dur,
+                                                easing = CubicBezierEasing(0.33f, 1f, 0.68f, 1f),
+                                            ),
+                                        )
                                     }
-                                },
-                                onLongClick = { selectionManager.toggleFolderSelection(folder) },
-                            )
-                            .padding(horizontal = 4.dp),
-                    ) {
-                        Text(
-                            text = formatFolderIndex(index),
-                            color = metaColor,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.8.sp,
-                            modifier = Modifier.width(30.dp),
-                        )
-                        Text(
-                            text = folder.name.uppercase(),
-                            color = rowColor,
-                            fontFamily = BricolageGrotesque,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = rowFontSize,
-                            lineHeight = rowHeight.value.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = folder.videosCount.toString().padStart(2, '0'),
-                            color = if (isFocused) accentColor else HomeRowIndexInk,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.8.sp,
-                            modifier = Modifier.offset(y = (-4).dp),
-                        )
+                                }
+                            }
+                        },
+                    ),
+            ) {
+                if (listHeightPx > 0) {
+                    val activeL = if (lightLineYPx > 0f) {
+                        lightLineYPx
+                    } else {
+                        max(rhPx / 2f, listHeightPx * defaultRatio)
+                    }
+                    val topOffset = (activeL - rhPx / 2f) - scrollAnim.value
+                    val firstVis = ((-topOffset - rhPx) / rhPx).toInt().coerceIn(0, (folders.size - 1).coerceAtLeast(0))
+                    val lastVis = ((listHeightPx - topOffset + rhPx) / rhPx).toInt().coerceIn(0, (folders.size - 1).coerceAtLeast(0))
+
+                    for (index in firstVis..lastVis) {
+                        val folder = folders[index]
+                        key(folder.path) {
+                            val yPx = (topOffset + index * rhPx).roundToInt()
+                            val isFocused = index == focusedIndex
+                            val dist = abs(index - focusedIndex)
+                            val isSelected = selectionManager.isFolderSelected(folder)
+                            val isLastPlayed = folder.path == lastPlayedFolderPath
+                            val rowColor = when {
+                                isSelected -> accentColor
+                                isFocused -> PrototypeInk
+                                dist == 1 -> HomeRowAdjInk
+                                else -> HomeRowFarInk
+                            }
+                            val metaColor = if (isFocused || isLastPlayed) accentColor else HomeRowIndexInk
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(rowHeight)
+                                    .offset { IntOffset(0, yPx) }
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selectionManager.isInSelectionMode) {
+                                                selectionManager.toggleFolderSelection(folder)
+                                            } else if (focusedIndex == index) {
+                                                onOpenFolder(folder)
+                                            } else {
+                                                flingJob?.cancel()
+                                                userMoved = true
+                                                val curCenterY = activeL + (index * rhPx - scrollAnim.value)
+                                                val maxL = max(rhPx / 2f, listHeightPx - rhPx / 2f)
+                                                lightLineYPx = curCenterY.coerceIn(rhPx / 2f, maxL)
+                                                scope.launch {
+                                                    scrollAnim.snapTo((index * rhPx).coerceIn(0f, maxScroll))
+                                                }
+                                            }
+                                        },
+                                        onLongClick = { selectionManager.toggleFolderSelection(folder) },
+                                    )
+                                    .padding(horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    text = formatFolderIndex(index),
+                                    color = metaColor,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    modifier = Modifier.width(30.dp),
+                                )
+                                Text(
+                                    text = folder.name.uppercase(),
+                                    color = rowColor,
+                                    fontFamily = BricolageGrotesque,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = rowFontSize,
+                                    lineHeight = rowHeight.value.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = folder.videosCount.toString().padStart(2, '0'),
+                                    color = if (isFocused) accentColor else HomeRowIndexInk,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    modifier = Modifier.offset(y = (-4).dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
