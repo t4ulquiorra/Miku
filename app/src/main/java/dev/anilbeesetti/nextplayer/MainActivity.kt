@@ -3,6 +3,9 @@ package dev.anilbeesetti.nextplayer
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -20,16 +23,21 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -48,12 +56,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -341,33 +361,53 @@ fun NavigationLayout(
     var displayedFabState by remember { mutableStateOf<TopLevelFabState?>(value = null) }
     LaunchedEffect(key1 = selectedFabState) { selectedFabState?.let { displayedFabState = it } }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        DeskBackground(modifier = Modifier.fillMaxSize())
+    val contentGraphicsLayer = rememberGraphicsLayer()
+    val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val density = LocalDensity.current
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Record DeskBackground + screen content for the bottom-nav backdrop blur (API 31+)
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .thenIf(condition = isTv) {
-                    focusRequester(focusRequester = contentFocusRequester)
-                        .focusProperties {
-                            onExit = {
-                                if (requestedFocusDirection == FocusDirection.Down &&
-                                    navVisible &&
-                                    displayedFabState != null
-                                ) {
-                                    fabFocusRequester.requestFocus()
-                                }
-                            }
+                .drawWithContent {
+                    if (navVisible && !useNavRail && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        contentGraphicsLayer.record {
+                            this@drawWithContent.drawContent()
                         }
-                        .focusGroup()
+                        drawLayer(contentGraphicsLayer)
+                    } else {
+                        drawContent()
+                    }
                 },
         ) {
-            content(
-                PaddingValues(
-                    start = if (useNavRail && showBottomBar) railWidth else 0.dp,
-                    bottom = if (!useNavRail && showBottomBar) bottomBarReserved else 0.dp,
-                ),
-            )
+            DeskBackground(modifier = Modifier.fillMaxSize())
+
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .thenIf(condition = isTv) {
+                        focusRequester(focusRequester = contentFocusRequester)
+                            .focusProperties {
+                                onExit = {
+                                    if (requestedFocusDirection == FocusDirection.Down &&
+                                        navVisible &&
+                                        displayedFabState != null
+                                    ) {
+                                        fabFocusRequester.requestFocus()
+                                    }
+                                }
+                            }
+                            .focusGroup()
+                    },
+            ) {
+                content(
+                    PaddingValues(
+                        start = if (useNavRail && showBottomBar) railWidth else 0.dp,
+                        bottom = if (!useNavRail && showBottomBar) bottomBarReserved else 0.dp,
+                    ),
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -390,9 +430,70 @@ fun NavigationLayout(
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            NextBottomRail(
-                state = state,
-            )
+            val stripHeight = bottomNavHeight + navBarBottomPadding + 22.dp
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                // Backdrop blur (14dp, API 31+) + dark fade (#0D0C0A 0% -> 82%) starting 22dp above nav
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(stripHeight)
+                        .clipToBounds()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.0f to ComposeColor.Transparent,
+                                    0.55f to ComposeColor.Black,
+                                    1.0f to ComposeColor.Black,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val blurPx = with(density) { 14.dp.toPx() }
+                        val blurEffect = remember(blurPx) {
+                            AndroidRenderEffect.createBlurEffect(
+                                blurPx,
+                                blurPx,
+                                Shader.TileMode.CLAMP,
+                            ).asComposeRenderEffect()
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { renderEffect = blurEffect }
+                                .drawWithContent {
+                                    val fullH = contentGraphicsLayer.size.height.toFloat()
+                                    if (fullH > 0f) {
+                                        translate(top = -maxOf(0f, fullH - size.height)) {
+                                            drawLayer(contentGraphicsLayer)
+                                        }
+                                    }
+                                },
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to ComposeColor(0x000D0C0A),
+                                    0.60f to ComposeColor(0xD10D0C0A),
+                                    1.0f to ComposeColor(0xD10D0C0A),
+                                ),
+                            ),
+                    )
+                }
+
+                NextBottomRail(
+                    state = state,
+                )
+            }
         }
 
         AnimatedVisibility(

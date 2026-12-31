@@ -14,6 +14,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +61,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,11 +143,13 @@ import dev.anilbeesetti.nextplayer.core.ui.preview.DayNightPreview
 import dev.anilbeesetti.nextplayer.core.ui.preview.VideoPickerPreviewParameterProvider
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.CenterCircularProgressBar
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.CrateSideVideoPane
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomeFlipView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomeIndexView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomePocketView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.HomeTicketsView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.LibraryViewSheet
+import dev.anilbeesetti.nextplayer.feature.videopicker.composables.computeSidePaneWidthDp
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaInfoDialog
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaView
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.NoVideosFound
@@ -553,48 +558,89 @@ internal fun MediaPickerScreenContent(
                                             }
                                         }
 
-                                        CrateStack(
-                                            folders = folders,
-                                            state = stackState,
-                                            lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
-                                            topReserved = topReserved,
-                                            bottomReserved = bottomReserved,
-                                            useUnknownPlaceholders = true,
-                                            openOnFrontCardTap = false,
-                                            previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
-                                            thumbnailContent = { uriString, widthPx, heightPx, thumbMod ->
-                                                var settledUri by remember { mutableStateOf<String?>(null) }
-                                                LaunchedEffect(uriString, stackState.isMoving) {
-                                                    if (!stackState.isMoving) {
-                                                        settledUri = uriString
-                                                    }
-                                                }
-                                                val activeUri = settledUri
-                                                if (activeUri != null) {
-                                                    val req = remember(activeUri, widthPx, heightPx) {
-                                                        ImageRequest.Builder(context)
-                                                            .data(activeUri)
-                                                            .size(widthPx, heightPx)
-                                                            .memoryCachePolicy(CachePolicy.ENABLED)
-                                                            .diskCachePolicy(CachePolicy.ENABLED)
-                                                            .build()
-                                                    }
-                                                    AsyncImage(
-                                                        model = req,
-                                                        contentDescription = null,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = thumbMod,
+                                        val winHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
+                                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                            val availWidthDp = maxWidth.value
+                                            val paneWidthDp = computeSidePaneWidthDp(
+                                                availWidthDp = availWidthDp,
+                                                windowHeightDp = winHeightDp,
+                                            )
+                                            val frontIdx by remember(stackState, folders.size) {
+                                                derivedStateOf { stackState.pos.roundToInt().coerceIn(0, folders.lastIndex) }
+                                            }
+                                            val frontFolder = folders[frontIdx]
+                                            val paneVideos = if (state.settledCrateFolderPath == frontFolder.path) {
+                                                state.settledCrateVideos
+                                            } else {
+                                                emptyList()
+                                            }
+
+                                            Row(modifier = Modifier.fillMaxSize()) {
+                                                CrateStack(
+                                                    folders = folders,
+                                                    state = stackState,
+                                                    lastPlayedFolderPath = state.recentlyPlayedFolder?.path,
+                                                    topReserved = topReserved,
+                                                    bottomReserved = bottomReserved,
+                                                    useUnknownPlaceholders = true,
+                                                    showThumbnails = state.preferences.showThumbnailField,
+                                                    showDuration = state.preferences.showFolderDurationField,
+                                                    showPath = state.preferences.showPathField,
+                                                    titleTextScale = state.preferences.crateTitleTextScale,
+                                                    openOnFrontCardTap = false,
+                                                    previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
+                                                    thumbnailContent = { uriString, widthPx, heightPx, thumbMod ->
+                                                        var settledUri by remember { mutableStateOf<String?>(null) }
+                                                        LaunchedEffect(uriString, stackState.isMoving) {
+                                                            if (!stackState.isMoving) {
+                                                                settledUri = uriString
+                                                            }
+                                                        }
+                                                        val activeUri = settledUri
+                                                        if (activeUri != null) {
+                                                            val req = remember(activeUri, widthPx, heightPx) {
+                                                                ImageRequest.Builder(context)
+                                                                    .data(activeUri)
+                                                                    .size(widthPx, heightPx)
+                                                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                                                    .build()
+                                                            }
+                                                            AsyncImage(
+                                                                model = req,
+                                                                contentDescription = null,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = thumbMod,
+                                                            )
+                                                        }
+                                                    },
+                                                    onOpenFolder = { idx ->
+                                                        folders.getOrNull(idx)?.let { f ->
+                                                            savedCrateFolderPath = f.path
+                                                            onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight(),
+                                                )
+
+                                                if (paneWidthDp > 0f) {
+                                                    CrateSideVideoPane(
+                                                        folder = frontFolder,
+                                                        videos = paneVideos,
+                                                        paneWidth = paneWidthDp.dp,
+                                                        showDuration = state.preferences.showFolderDurationField,
+                                                        newVideoThresholdDays = state.preferences.newVideoThresholdDays,
+                                                        topReserved = topReserved,
+                                                        bottomReserved = bottomReserved,
+                                                        onVideoClick = { video ->
+                                                            onAction(MediaPickerAction.OnPlayVideo(uri = video.uriString.toUri()))
+                                                        },
                                                     )
                                                 }
-                                            },
-                                            onOpenFolder = { idx ->
-                                                folders.getOrNull(idx)?.let { f ->
-                                                    savedCrateFolderPath = f.path
-                                                    onAction(MediaPickerAction.OnFolderClick(folderPath = f.path))
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                            }
+                                        }
                                     }
 
                                     CrateFolderStyle.POCKET -> {

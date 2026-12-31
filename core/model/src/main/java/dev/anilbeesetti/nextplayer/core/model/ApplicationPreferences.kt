@@ -17,6 +17,7 @@ data class ApplicationPreferences(
     val mediaLayoutMode: MediaLayoutMode = MediaLayoutMode.LIST,
     val folderStyle: CrateFolderStyle = CrateFolderStyle.CRATE,
     val videoStyle: CrateVideoStyle = CrateVideoStyle.POLAROID,
+    val crateTitleTextScale: Float = 1.0f,
 
     // Network browser
     val networkSortBy: Sort.By = Sort.By.TITLE,
@@ -27,7 +28,7 @@ data class ApplicationPreferences(
     val showDurationField: Boolean = true,
     val showFolderDurationField: Boolean = true,
     val showExtensionField: Boolean = false,
-    val showPathField: Boolean = true,
+    val showPathField: Boolean = false,
     val showResolutionField: Boolean = false,
     val showSizeField: Boolean = false,
     val showThumbnailField: Boolean = true,

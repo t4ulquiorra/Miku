@@ -460,9 +460,10 @@ fun HomeTicketsView(
         val sc = computeWindowScale(maxWidth, maxHeight)
         val narrow = maxWidth < 560.dp
         val startPad = rememberRailGapStartPadding(hasRail, sc)
+        val minColWidth = if (preferences.showThumbnailField) 520.dp else 360.dp
 
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = if (narrow) 300.dp else 340.dp),
+            columns = GridCells.Adaptive(minSize = minColWidth),
             state = gridState,
             contentPadding = PaddingValues(
                 start = startPad,
@@ -523,7 +524,11 @@ private fun TicketFolderCard(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    val cardHeight = if (narrow) 92.dp else 112.dp
+    val cardHeight = if (showThumbnail) {
+        if (narrow) 92.dp else 112.dp
+    } else {
+        if (narrow) 64.dp else 72.dp
+    }
     val thumbWidth = if (narrow) 118.dp else 186.dp
     val stubWidth = if (narrow) 68.dp else 96.dp
     val paperColor = HomeFolderPapers[index % HomeFolderPapers.size]
@@ -601,10 +606,14 @@ private fun TicketFolderCard(
                     .weight(1f)
                     .fillMaxHeight()
                     .padding(
-                        horizontal = if (narrow) 10.dp else 14.dp,
-                        vertical = if (narrow) 9.dp else 12.dp,
+                        horizontal = if (showThumbnail) (if (narrow) 10.dp else 14.dp) else 14.dp,
+                        vertical = if (showThumbnail) (if (narrow) 9.dp else 12.dp) else (if (narrow) 6.dp else 10.dp),
                     ),
-                verticalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = if (showThumbnail) {
+                    Arrangement.SpaceBetween
+                } else {
+                    Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                },
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -617,15 +626,20 @@ private fun TicketFolderCard(
                             accentColor = accentColor,
                         )
                     }
+                    val titleSizeSp = if (showThumbnail) {
+                        if (narrow) 15.sp else 19.sp
+                    } else {
+                        if (narrow) 14.5.sp else 17.sp
+                    }
                     Text(
                         text = folder.name,
                         color = PrototypeInk,
                         fontFamily = BricolageGrotesque,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (narrow) 15.sp else 19.sp,
-                        lineHeight = if (narrow) 17.25.sp else 21.85.sp,
+                        fontSize = titleSizeSp,
+                        lineHeight = titleSizeSp * 1.15f,
                         letterSpacing = (-0.02).em,
-                        maxLines = 2,
+                        maxLines = if (showThumbnail) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )

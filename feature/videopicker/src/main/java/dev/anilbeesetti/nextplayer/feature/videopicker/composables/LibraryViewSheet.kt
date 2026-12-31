@@ -2,7 +2,6 @@ package dev.anilbeesetti.nextplayer.feature.videopicker.composables
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -11,8 +10,8 @@ import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -44,10 +43,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -91,6 +93,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
 import dev.anilbeesetti.nextplayer.core.ui.theme.BricolageGrotesque
 import dev.anilbeesetti.nextplayer.core.ui.theme.JetBrainsMono
 import dev.anilbeesetti.nextplayer.core.ui.theme.PrototypeInkPaper
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -136,17 +139,48 @@ fun LibraryViewSheet(
     onDismiss: () -> Unit,
 ) {
     val animationsEnabled = rememberAnimationsEnabled()
-    val slideProgress by animateFloatAsState(
-        targetValue = if (isOpen) 1f else 0f,
-        animationSpec = if (animationsEnabled) tween(340, easing = SheetEase) else snap(),
-        label = "library_sheet_slide",
-    )
-    val scrimAlpha by animateFloatAsState(
-        targetValue = if (isOpen) 0.58f else 0f,
-        animationSpec = if (animationsEnabled) tween(280) else snap(),
-        label = "library_sheet_scrim",
-    )
-    if (!isOpen && slideProgress <= 0.001f) return
+    val slideAnim = remember { Animatable(0f) }
+    val scrimAnim = remember { Animatable(0f) }
+    var keepComposed by remember { mutableStateOf(isOpen) }
+
+    LaunchedEffect(isOpen, animationsEnabled) {
+        if (isOpen) {
+            keepComposed = true
+            // Let content lay out for one frame before starting the slide animation
+            if (animationsEnabled) {
+                withFrameNanos { }
+            }
+            if (animationsEnabled) {
+                slideAnim.animateTo(1f, tween(340, easing = SheetEase))
+            } else {
+                slideAnim.snapTo(1f)
+            }
+        } else {
+            if (animationsEnabled) {
+                slideAnim.animateTo(0f, tween(340, easing = SheetEase))
+            } else {
+                slideAnim.snapTo(0f)
+            }
+            keepComposed = false
+        }
+    }
+    LaunchedEffect(isOpen, animationsEnabled) {
+        if (isOpen) {
+            if (animationsEnabled) {
+                withFrameNanos { }
+                scrimAnim.animateTo(0.58f, tween(280))
+            } else {
+                scrimAnim.snapTo(0.58f)
+            }
+        } else {
+            if (animationsEnabled) {
+                scrimAnim.animateTo(0f, tween(280))
+            } else {
+                scrimAnim.snapTo(0f)
+            }
+        }
+    }
+    if (!isOpen && !keepComposed) return
 
     BackHandler(enabled = isOpen, onBack = onDismiss)
 
@@ -160,6 +194,7 @@ fun LibraryViewSheet(
         minOf(winW * 0.65f, 360f * (0.5f + 0.5f * sc)),
         minOf(280f, winW * 0.92f),
     ).dp
+    val edgeShadowWidthDp = (26f * sc).dp
 
     var openInfoKey by remember(isOpen) { mutableStateOf<String?>(null) }
     val effectiveMode = if (preferences.mediaViewMode == MediaViewMode.VIDEOS) {
@@ -169,11 +204,12 @@ fun LibraryViewSheet(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Dark scrim covering top strip, rail, and bottom bar
+        // Dark scrim covering top strip, rail, and bottom bar (alpha read in layer phase only)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF050403).copy(alpha = scrimAlpha))
+                .graphicsLayer { alpha = scrimAnim.value }
+                .background(Color(0xFF050403))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -181,34 +217,51 @@ fun LibraryViewSheet(
                 ),
         )
 
-        // Right-hand punched paper sheet
+        // Right-hand punched paper sheet with static gradient shadow strip (translation-only animation)
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .width(sheetWidthDp)
+                .width(sheetWidthDp + edgeShadowWidthDp)
                 .fillMaxHeight()
                 .graphicsLayer {
-                    translationX = size.width * 1.04f * (1f - slideProgress)
-                }
-                .drawWithCache {
-                    val wPx = size.width.toInt().coerceAtLeast(1)
-                    val hPx = size.height.toInt().coerceAtLeast(1)
-                    val shadowPadPx = ceil((16f * sc + 10f * sc) * density.density).toInt().coerceAtLeast(0)
-                    val bmp = LibrarySheetPaperCache.renderPanel(wPx, hPx, sc, density.density)
-                    onDrawBehind {
-                        drawImage(
-                            image = bmp,
-                            topLeft = Offset(-shadowPadPx.toFloat(), 0f),
-                        )
-                    }
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
-                .padding(start = (14f * sc).dp),
+                    val sheetWPx = size.width - edgeShadowWidthDp.toPx()
+                    translationX = sheetWPx * 1.04f * (1f - slideAnim.value)
+                },
         ) {
+            // Static soft dark gradient strip on left edge (no BlurMaskFilter)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(edgeShadowWidthDp)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.50f),
+                        ),
+                    ),
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(sheetWidthDp)
+                    .fillMaxHeight()
+                    .drawWithCache {
+                        val wPx = size.width.toInt().coerceAtLeast(1)
+                        val hPx = size.height.toInt().coerceAtLeast(1)
+                        val bmp = LibrarySheetPaperCache.renderPanel(wPx, hPx, sc, density.density)
+                        onDrawBehind {
+                            drawImage(image = bmp)
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .padding(start = (14f * sc).dp),
+            ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Fixed Header
                 Row(
@@ -374,7 +427,49 @@ fun LibraryViewSheet(
                             StylePaperNote(text = folderNote, q = q)
                         }
 
-                        // Section 3: SHOWN ON FOLDER CARDS
+                        // Section 3: TEXT SIZE (only when Folders + Crate style)
+                        if (selectedFolderStyle == CrateFolderStyle.CRATE) {
+                            SheetSectionHeader(
+                                title = "TEXT SIZE",
+                                subtitle = "FOLDER NAMES",
+                                q = q,
+                            )
+                            Column {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy((4f * q).dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    listOf(
+                                        "S" to 0.85f,
+                                        "M" to 1.0f,
+                                        "L" to 1.2f,
+                                        "XL" to 1.4f,
+                                    ).forEach { (label, scaleValue) ->
+                                        val selected = abs(preferences.crateTitleTextScale - scaleValue) < 0.01f
+                                        ViewModeFolderTab(
+                                            label = label,
+                                            selected = selected,
+                                            q = q,
+                                            onClick = {
+                                                if (!selected) {
+                                                    onUpdatePreferences(preferences.copy(crateTitleTextScale = scaleValue))
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp)
+                                        .background(PrototypeInkPaper),
+                                )
+                            }
+                        }
+
+                        // Section 4: SHOWN ON FOLDER CARDS
                         SheetSectionHeader(
                             title = "SHOWN ON FOLDER CARDS",
                             subtitle = null,
@@ -555,6 +650,7 @@ fun LibraryViewSheet(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1323,14 +1419,11 @@ private object LibrarySheetPaperCache {
     private var grainTile: Bitmap? = null
 
     fun renderPanel(widthPx: Int, heightPx: Int, scale: Float, density: Float): ImageBitmap {
-        val blurPx = (16f * scale * density).coerceAtLeast(1f)
-        val dxPx = -10f * scale * density
-        val shadowPadPx = ceil(blurPx - dxPx).toInt().coerceAtLeast(0)
-        val out = Bitmap.createBitmap(widthPx + shadowPadPx, heightPx, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val c = AndroidCanvas(out)
         val w = widthPx.toFloat()
         val h = heightPx.toFloat()
-        val ox = shadowPadPx.toFloat()
+        val ox = 0f
 
         // Punched-hole left edge mask: circle (5.5*s) at x=0, y=10*s repeated every 20*s
         val cellH = 20f * scale * density
@@ -1356,15 +1449,6 @@ private object LibrarySheetPaperCache {
             }
             close()
         }
-
-        val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            color = 0x80000000.toInt()
-            maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
-        }
-        c.save()
-        c.translate(dxPx, 0f)
-        c.drawPath(panelPath, shadowPaint)
-        c.restore()
 
         c.save()
         c.clipPath(panelPath)

@@ -196,6 +196,10 @@ fun CrateFolderCard(
     visibleBandHeight: Dp? = null,
     showHitAreas: Boolean = false,
     useUnknownPlaceholders: Boolean = false,
+    showThumbnails: Boolean = true,
+    showDuration: Boolean = true,
+    showPath: Boolean = false,
+    titleTextScale: Float = 1.0f,
     previewVideos: List<CrateCardVideoPreview> = emptyList(),
     thumbnailContent: (@Composable (uriString: String, widthPx: Int, heightPx: Int, modifier: Modifier) -> Unit)? = null,
     onOpenFolder: () -> Unit = {},
@@ -508,15 +512,25 @@ fun CrateFolderCard(
                     )
                 }
 
-                // Big title
-                val titleDp = when {
-                    heightClass == CardHeightClass.SHORT && !wide ->
-                        minOf(cqw(11f), cqh(26f))
-                    heightClass == CardHeightClass.SHORT && wide ->
-                        minOf(cqw(6f), cqh(28f))
-                    wide -> minOf(cqw(6.6f), cqh(13.2f))
-                    else -> minOf(cqw(11.5f), cqh(18f))
+                // Big title (wraps up to 2 lines; 1 line on SHORT/TINY; scaled by titleTextScale)
+                val titleMaxLines = if (heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY) {
+                    1
+                } else {
+                    2
                 }
+                val baseTitleDp = when {
+                    heightClass == CardHeightClass.TINY ->
+                        minOf(cqw(8f), cqh(32f)).coerceIn(16.dp, 30.dp)
+                    heightClass == CardHeightClass.SHORT && !wide ->
+                        minOf(cqw(10f), cqh(22f)).coerceIn(20.dp, 40.dp)
+                    heightClass == CardHeightClass.SHORT && wide ->
+                        minOf(cqw(5.6f), cqh(24f)).coerceIn(22.dp, 48.dp)
+                    wide ->
+                        minOf(cqw(5.6f), cqh(12f)).coerceIn(24.dp, 60.dp)
+                    else ->
+                        minOf(cqw(10f), cqh(16f)).coerceIn(20.dp, 50.dp)
+                }
+                val titleDp = (baseTitleDp * titleTextScale.coerceIn(0.85f, 1.4f)).coerceAtLeast(10.dp)
                 val titleTopMargin = when {
                     heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY -> 0.dp
                     wide -> minOf(cqw(2.4f), cqh(5f))
@@ -528,11 +542,12 @@ fun CrateFolderCard(
                         fontFamily = BricolageGrotesque,
                         fontWeight = FontWeight.Bold,
                         fontSize = titleDp.toCardSp(),
-                        lineHeight = (titleDp * 1.02f).toCardSp(),
+                        lineHeight = (titleDp * 1.04f).toCardSp(),
                         letterSpacing = (if (wide) -0.028f else -0.033f).em,
                     ),
                     color = { PrototypeInkPaper.scaleRgb(1f - darkenAlphaProvider()) },
-                    maxLines = 1,
+                    maxLines = titleMaxLines,
+                    softWrap = titleMaxLines > 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .padding(top = titleTopMargin)
@@ -551,67 +566,20 @@ fun CrateFolderCard(
                         },
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (heightClass == CardHeightClass.ROOMY && folder.videosCount > 0) {
-                            val vListItems = (0 until minOf(folder.videosCount, 9)).map { k ->
-                                previewVideos.getOrNull(k) ?: if (useUnknownPlaceholders) {
-                                    CrateCardVideoPreview(title = "?", durationMillis = -1L)
-                                } else {
-                                    CrateCardVideoPreview(
-                                        title = "video${k + 1}",
-                                        durationMillis = (folder.totalDuration / folder.videosCount.coerceAtLeast(1))
-                                            .coerceAtLeast(60_000L),
-                                    )
-                                }
-                            }
-                            val vListFontDp = if (wide) {
-                                minOf(cqw(1.5f), cqh(2.6f))
-                            } else {
-                                cqw(3f).coerceIn(8.dp, 12.dp)
-                            }
-                            val vListMargin = minOf(cqw(2f), cqh(3f))
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(vertical = vListMargin),
-                            ) {
-                                if (wide) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(cqw(3f)),
-                                        modifier = Modifier.fillMaxSize(),
-                                    ) {
-                                        val split = (vListItems.size + 1) / 2
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            vListItems.take(split).forEach { item ->
-                                                VideoListRow(item, vListFontDp.toCardSp(), darkenAlphaProvider)
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            vListItems.drop(split).forEach { item ->
-                                                VideoListRow(item, vListFontDp.toCardSp(), darkenAlphaProvider)
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        vListItems.forEach { item ->
-                                            VideoListRow(item, vListFontDp.toCardSp(), darkenAlphaProvider)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                        // Video list intentionally omitted from folder cards; shown in side video pane when space allows.
+                        Spacer(modifier = Modifier.weight(1f))
 
                         CardBottomBlock(
                             folder = folder,
                             folderIndex = index,
+                            cardWidth = cardWidth,
                             wide = wide,
                             heightClass = heightClass,
                             isVeryNarrow = isVeryNarrow,
                             showHitAreas = showHitAreas,
+                            showThumbnails = showThumbnails,
+                            showDuration = showDuration,
+                            showPath = showPath,
                             useUnknownPlaceholders = useUnknownPlaceholders,
                             previewVideos = previewVideos,
                             thumbnailContent = thumbnailContent,
@@ -695,62 +663,17 @@ fun CrateFolderCard(
 }
 
 @Composable
-private fun VideoListRow(
-    video: CrateCardVideoPreview,
-    fontSize: TextUnit,
-    darkenAlphaProvider: () -> Float,
-) {
-    Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                val f = (1f - darkenAlphaProvider()).coerceIn(0f, 1f)
-                drawLine(
-                    color = PrototypeInkPaper.copy(alpha = 0.22f).scaleRgb(f),
-                    start = Offset(0f, size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-                )
-            }
-            .padding(vertical = 4.dp),
-    ) {
-        BasicText(
-            text = "▸ ${video.title}",
-            style = TextStyle(
-                fontFamily = JetBrainsMono,
-                fontSize = fontSize,
-            ),
-            color = { PrototypeInkPaper.copy(alpha = 0.78f).scaleRgb(1f - darkenAlphaProvider()) },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-        )
-        BasicText(
-            text = if (video.durationMillis >= 0L) formatMinutesSeconds(video.durationMillis) else "--:--",
-            style = TextStyle(
-                fontFamily = JetBrainsMono,
-                fontSize = fontSize,
-            ),
-            color = { PrototypeInkPaper.copy(alpha = 0.78f).scaleRgb(1f - darkenAlphaProvider()) },
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
 private fun CardBottomBlock(
     folder: Folder,
     folderIndex: Int,
+    cardWidth: Dp,
     wide: Boolean,
     heightClass: CardHeightClass,
     isVeryNarrow: Boolean,
     showHitAreas: Boolean,
+    showThumbnails: Boolean,
+    showDuration: Boolean,
+    showPath: Boolean,
     useUnknownPlaceholders: Boolean,
     previewVideos: List<CrateCardVideoPreview>,
     thumbnailContent: (@Composable (uriString: String, widthPx: Int, heightPx: Int, modifier: Modifier) -> Unit)?,
@@ -760,7 +683,8 @@ private fun CardBottomBlock(
     toCardSp: Dp.() -> TextUnit,
     onOpenFolder: () -> Unit,
 ) {
-    val showThumbs = heightClass != CardHeightClass.SHORT &&
+    val showThumbs = showThumbnails &&
+        heightClass != CardHeightClass.SHORT &&
         heightClass != CardHeightClass.TINY &&
         folder.videosCount > 0
     val showBars = heightClass != CardHeightClass.SHORT &&
@@ -780,24 +704,62 @@ private fun CardBottomBlock(
             Box(modifier = Modifier.weight(1f)) {
                 MetaBlock(
                     folder = folder,
-                    wide = wide,
+                    cardWidth = cardWidth,
                     heightClass = heightClass,
+                    showDuration = showDuration,
+                    showPath = showPath,
                     darkenAlphaProvider = darkenAlphaProvider,
-                    cqw = cqw,
-                    cqh = cqh,
-                    toCardSp = toCardSp,
                 )
             }
             OpenFolderKey(
-                wide = wide,
+                cardWidth = cardWidth,
                 heightClass = heightClass,
                 showHitAreas = showHitAreas,
                 darkenAlphaProvider = darkenAlphaProvider,
                 cqw = cqw,
-                cqh = cqh,
-                toCardSp = toCardSp,
                 onClick = onOpenFolder,
             )
+        }
+    } else if (!showThumbs) {
+        // Thumbnails off: meta spans both rows on the left, bar graph top-right, Open folder bottom-right
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(colGap),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                MetaBlock(
+                    folder = folder,
+                    cardWidth = cardWidth,
+                    heightClass = heightClass,
+                    showDuration = showDuration,
+                    showPath = showPath,
+                    darkenAlphaProvider = darkenAlphaProvider,
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(rowGap),
+            ) {
+                if (showBars) {
+                    WaveformBars(
+                        folder = folder,
+                        folderIndex = folderIndex,
+                        wide = wide,
+                        darkenAlphaProvider = darkenAlphaProvider,
+                        cqw = cqw,
+                        cqh = cqh,
+                    )
+                }
+                OpenFolderKey(
+                    cardWidth = cardWidth,
+                    heightClass = heightClass,
+                    showHitAreas = showHitAreas,
+                    darkenAlphaProvider = darkenAlphaProvider,
+                    cqw = cqw,
+                    onClick = onOpenFolder,
+                )
+            }
         }
     } else if (wide) {
         Column(
@@ -812,28 +774,25 @@ private fun CardBottomBlock(
                 Box(modifier = Modifier.weight(1f)) {
                     MetaBlock(
                         folder = folder,
-                        wide = true,
+                        cardWidth = cardWidth,
                         heightClass = heightClass,
+                        showDuration = showDuration,
+                        showPath = showPath,
                         darkenAlphaProvider = darkenAlphaProvider,
-                        cqw = cqw,
-                        cqh = cqh,
-                        toCardSp = toCardSp,
                     )
                 }
-                if (showThumbs) {
-                    ThumbsCluster(
-                        folder = folder,
-                        folderIndex = folderIndex,
-                        wide = true,
-                        useUnknownPlaceholders = useUnknownPlaceholders,
-                        previewVideos = previewVideos,
-                        thumbnailContent = thumbnailContent,
-                        darkenAlphaProvider = darkenAlphaProvider,
-                        cqw = cqw,
-                        cqh = cqh,
-                        toCardSp = toCardSp,
-                    )
-                }
+                ThumbsCluster(
+                    folder = folder,
+                    folderIndex = folderIndex,
+                    wide = true,
+                    useUnknownPlaceholders = useUnknownPlaceholders,
+                    previewVideos = previewVideos,
+                    thumbnailContent = thumbnailContent,
+                    darkenAlphaProvider = darkenAlphaProvider,
+                    cqw = cqw,
+                    cqh = cqh,
+                    toCardSp = toCardSp,
+                )
             }
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -853,13 +812,11 @@ private fun CardBottomBlock(
                     }
                 }
                 OpenFolderKey(
-                    wide = true,
+                    cardWidth = cardWidth,
                     heightClass = heightClass,
                     showHitAreas = showHitAreas,
                     darkenAlphaProvider = darkenAlphaProvider,
                     cqw = cqw,
-                    cqh = cqh,
-                    toCardSp = toCardSp,
                     onClick = onOpenFolder,
                 )
             }
@@ -878,12 +835,11 @@ private fun CardBottomBlock(
                 Box(modifier = Modifier.width(leftColWidth)) {
                     MetaBlock(
                         folder = folder,
-                        wide = false,
+                        cardWidth = cardWidth,
                         heightClass = heightClass,
+                        showDuration = showDuration,
+                        showPath = showPath,
                         darkenAlphaProvider = darkenAlphaProvider,
-                        cqw = cqw,
-                        cqh = cqh,
-                        toCardSp = toCardSp,
                     )
                 }
                 Box(
@@ -908,33 +864,29 @@ private fun CardBottomBlock(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(modifier = Modifier.width(leftColWidth)) {
-                    if (showThumbs) {
-                        ThumbsCluster(
-                            folder = folder,
-                            folderIndex = folderIndex,
-                            wide = false,
-                            useUnknownPlaceholders = useUnknownPlaceholders,
-                            previewVideos = previewVideos,
-                            thumbnailContent = thumbnailContent,
-                            darkenAlphaProvider = darkenAlphaProvider,
-                            cqw = cqw,
-                            cqh = cqh,
-                            toCardSp = toCardSp,
-                        )
-                    }
+                    ThumbsCluster(
+                        folder = folder,
+                        folderIndex = folderIndex,
+                        wide = false,
+                        useUnknownPlaceholders = useUnknownPlaceholders,
+                        previewVideos = previewVideos,
+                        thumbnailContent = thumbnailContent,
+                        darkenAlphaProvider = darkenAlphaProvider,
+                        cqw = cqw,
+                        cqh = cqh,
+                        toCardSp = toCardSp,
+                    )
                 }
                 Box(
                     contentAlignment = Alignment.BottomEnd,
                     modifier = Modifier.weight(1f),
                 ) {
                     OpenFolderKey(
-                        wide = false,
+                        cardWidth = cardWidth,
                         heightClass = heightClass,
                         showHitAreas = showHitAreas,
                         darkenAlphaProvider = darkenAlphaProvider,
                         cqw = cqw,
-                        cqh = cqh,
-                        toCardSp = toCardSp,
                         onClick = onOpenFolder,
                     )
                 }
@@ -946,47 +898,46 @@ private fun CardBottomBlock(
 @Composable
 private fun MetaBlock(
     folder: Folder,
-    wide: Boolean,
+    cardWidth: Dp,
     heightClass: CardHeightClass,
+    showDuration: Boolean,
+    showPath: Boolean,
     darkenAlphaProvider: () -> Float,
-    cqw: (Float) -> Dp,
-    cqh: (Float) -> Dp,
-    toCardSp: Dp.() -> TextUnit,
 ) {
-    val metaDp = when {
-        heightClass == CardHeightClass.TINY -> cqw(3.2f).coerceIn(6.5.dp, 9.dp)
-        wide -> maxOf(9.dp, minOf(cqw(1.6f), cqh(3.3f)))
-        else -> cqw(3.2f).coerceIn(7.dp, 12.dp)
-    }
-    val singleLineMeta = heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY
+    val metaSp = (6f + cardWidth.value * 0.017f).coerceIn(10f, 13f).sp
     val countLabel = "${folder.videosCount} ${if (folder.videosCount == 1) "VIDEO" else "VIDEOS"}"
-    val durLabel = if (folder.totalDuration > 0L || folder.videosCount == 0) {
-        Utils.formatDurationMillis(folder.totalDuration)
+    val metaLine = if (showDuration) {
+        val durLabel = if (folder.totalDuration > 0L || folder.videosCount == 0) {
+            Utils.formatDurationMillis(folder.totalDuration)
+        } else {
+            "--:--:--"
+        }
+        "$countLabel · $durLabel"
     } else {
-        "--:--:--"
+        countLabel
     }
-    val metaLine = "$countLabel · $durLabel"
 
     Column {
         BasicText(
             text = metaLine,
             style = TextStyle(
                 fontFamily = JetBrainsMono,
-                fontSize = metaDp.toCardSp(),
-                lineHeight = (metaDp * 1.55f).toCardSp(),
+                fontSize = metaSp,
+                lineHeight = metaSp * 1.35f,
                 letterSpacing = 0.1.em,
             ),
             color = { PrototypeInkPaper.scaleRgb(1f - darkenAlphaProvider()) },
-            maxLines = if (singleLineMeta) 1 else 2,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
+            overflow = TextOverflow.Clip,
         )
-        if (heightClass != CardHeightClass.TINY && folder.path.isNotEmpty()) {
+        if (showPath && heightClass != CardHeightClass.TINY && folder.path.isNotEmpty()) {
             BasicText(
                 text = folder.path,
                 style = TextStyle(
                     fontFamily = JetBrainsMono,
-                    fontSize = metaDp.toCardSp(),
-                    lineHeight = (metaDp * 1.55f).toCardSp(),
+                    fontSize = metaSp,
+                    lineHeight = metaSp * 1.35f,
                     letterSpacing = 0.02.em,
                 ),
                 color = { PrototypeInkPaper.copy(alpha = 0.55f).scaleRgb(1f - darkenAlphaProvider()) },
@@ -1222,49 +1173,39 @@ private fun ThumbsCluster(
 
 @Composable
 private fun OpenFolderKey(
-    wide: Boolean,
+    cardWidth: Dp,
     heightClass: CardHeightClass,
     showHitAreas: Boolean,
     darkenAlphaProvider: () -> Float,
     cqw: (Float) -> Dp,
-    cqh: (Float) -> Dp,
-    toCardSp: Dp.() -> TextUnit,
     onClick: () -> Unit,
 ) {
-    val keyHeight = when {
-        heightClass == CardHeightClass.TINY -> minOf(cqh(26f), 40.dp)
-        heightClass == CardHeightClass.SHORT -> minOf(cqh(30f), 48.dp)
-        wide -> minOf(cqw(6.8f), cqh(13.7f))
-        else -> minOf(cqw(14f), cqh(22f))
+    val keyHeight = if (heightClass == CardHeightClass.TINY) {
+        40.dp
+    } else {
+        cqw(11f).coerceIn(44.dp, 52.dp)
     }
-    val keyRadius = if (wide) minOf(cqw(2.2f), cqh(4.4f)) else minOf(cqw(4.4f), cqh(6.6f))
-    val keyFontDp = if (wide) minOf(cqw(1.8f), cqh(3.7f)) else cqw(4.2f).coerceIn(10.dp, 16.dp)
-    val keyPadH = when {
-        heightClass == CardHeightClass.TINY -> 14.dp
-        heightClass == CardHeightClass.SHORT -> minOf(cqw(5f), 22.dp)
-        wide -> minOf(cqw(4.4f), cqh(9f))
-        else -> minOf(cqw(3.5f), 12.dp)
+    val keyRadius = 12.dp
+    val keyFontSp = if (heightClass == CardHeightClass.TINY) {
+        13.sp
+    } else {
+        (7f + cardWidth.value * 0.022f).coerceIn(13f, 16f).sp
     }
-    val minWidth = when {
-        heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY -> 0.dp
-        wide -> minOf(cqw(20f), cqh(40f))
-        else -> 0.dp
-    }
+    val keyPadH = cqw(4.5f).coerceIn(16.dp, 24.dp)
 
     val accent = LocalAppAccent.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shadowHeight = 5.dp
+    val shadowHeight = 4.dp
     val pressOffsetY = if (isPressed) shadowHeight else 0.dp
     val keyShape = RoundedCornerShape(keyRadius)
 
     Box(
         modifier = Modifier
             .padding(bottom = shadowHeight)
-            .height(keyHeight)
-            .widthIn(min = minWidth),
+            .height(keyHeight),
     ) {
-        // Hard 5dp bottom edge (#7A2A12)
+        // Hard 4dp bottom edge (#7A2A12)
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -1281,7 +1222,6 @@ private fun OpenFolderKey(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(min = minWidth)
                 .offset(y = pressOffsetY)
                 .clip(keyShape)
                 .drawBehind {
@@ -1308,7 +1248,7 @@ private fun OpenFolderKey(
                 style = TextStyle(
                     fontFamily = BricolageGrotesque,
                     fontWeight = FontWeight.Bold,
-                    fontSize = keyFontDp.toCardSp(),
+                    fontSize = keyFontSp,
                 ),
                 color = { Color(0xFF0D0C0A).scaleRgb(1f - darkenAlphaProvider()) },
                 maxLines = 1,

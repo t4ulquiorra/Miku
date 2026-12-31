@@ -1351,11 +1351,12 @@ fun CrateSortCard(
     if (!isOpen && slideProgress <= 0.001f) return
 
     val density = LocalDensity.current
-    val cardW = minOf((250f * sc).roundToInt(), (winW * 0.70f).roundToInt()).dp
+    val cardScale = sc.coerceAtMost(1.1f)
+    val cardW = minOf((250f * cardScale).roundToInt(), (winW * 0.70f).roundToInt()).dp
     val padEnd = (14f * sc).roundToInt().dp
     val hangOffset = (14f * sc).roundToInt().dp
     val topAnchor = (topReserved - hangOffset).coerceAtLeast(0.dp)
-    val cornerR = (8f * sc).dp
+    val cornerR = (8f * cardScale).dp
 
     val rows = remember {
         listOf(
@@ -1392,8 +1393,8 @@ fun CrateSortCard(
                     val rPx = cornerR.toPx()
                     val wPx = size.width.toInt().coerceAtLeast(1)
                     val hPx = size.height.toInt().coerceAtLeast(1)
-                    val blurPadPx = ceil((7f * sc * density.density)).toInt().coerceAtLeast(0)
-                    val bgBmp = PaperStripCache.renderSortCardBg(wPx, hPx, rPx, sc, density.density)
+                    val blurPadPx = ceil((7f * cardScale * density.density)).toInt().coerceAtLeast(0)
+                    val bgBmp = PaperStripCache.renderSortCardBg(wPx, hPx, rPx, cardScale, density.density)
                     onDrawBehind {
                         drawImage(
                             image = bgBmp,
@@ -1407,23 +1408,23 @@ fun CrateSortCard(
                     onClick = {},
                 )
                 .padding(
-                    top = (20f * sc).dp,
-                    start = (8f * sc).dp,
-                    end = (8f * sc).dp,
-                    bottom = (8f * sc).dp,
+                    top = (20f * cardScale).dp,
+                    start = (8f * cardScale).dp,
+                    end = (8f * cardScale).dp,
+                    bottom = (8f * cardScale).dp,
                 ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "SORT BY",
                     fontFamily = JetBrainsMono,
-                    fontSize = (9f * sc).sp,
+                    fontSize = (9f * cardScale).coerceAtLeast(10f).sp,
                     letterSpacing = 0.20.em,
                     color = ResumeLabelInk,
                     modifier = Modifier.padding(
-                        start = (8f * sc).dp,
-                        end = (8f * sc).dp,
-                        bottom = (6f * sc).dp,
+                        start = (8f * cardScale).dp,
+                        end = (8f * cardScale).dp,
+                        bottom = (6f * cardScale).dp,
                     ),
                 )
                 rows.forEach { (rowSortBy, rowLabel) ->
@@ -1442,7 +1443,7 @@ fun CrateSortCard(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy((8f * sc).dp),
+                        horizontalArrangement = Arrangement.spacedBy((8f * cardScale).dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(if (isSelected) SortCardRowActiveBg else Color.Transparent)
@@ -1454,7 +1455,7 @@ fun CrateSortCard(
                                     strokeWidth = 1.dp.toPx(),
                                 )
                             }
-                            .tvFocusRing(shape = RoundedCornerShape((4f * sc).dp))
+                            .tvFocusRing(shape = RoundedCornerShape((4f * cardScale).dp))
                             .clickable {
                                 if (isSelected) {
                                     val nextOrder = if (sortOrder == Sort.Order.ASCENDING) {
@@ -1468,23 +1469,23 @@ fun CrateSortCard(
                                 }
                             }
                             .padding(
-                                vertical = (9f * sc).dp,
-                                horizontal = (8f * sc).dp,
+                                vertical = (9f * cardScale).dp,
+                                horizontal = (8f * cardScale).dp,
                             ),
                     ) {
                         Text(
                             text = if (isSelected) "▸" else "",
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = (11.5f * sc).sp,
+                            fontSize = (11.5f * cardScale).sp,
                             color = ResumeRed,
-                            modifier = Modifier.width((10f * sc).dp),
+                            modifier = Modifier.width((10f * cardScale).dp),
                         )
                         Text(
                             text = rowLabel,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = (11.5f * sc).sp,
+                            fontSize = (11.5f * cardScale).sp,
                             letterSpacing = 0.14.em,
                             color = PrototypeInkPaper,
                             modifier = Modifier.weight(1f),
@@ -1496,7 +1497,7 @@ fun CrateSortCard(
                                 text = dirBadge,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = (10f * sc).sp,
+                                fontSize = (10f * cardScale).sp,
                                 letterSpacing = 0.10.em,
                                 color = ResumeRed,
                                 maxLines = 1,
@@ -1505,11 +1506,11 @@ fun CrateSortCard(
                                     .border(
                                         width = 1.5.dp,
                                         color = ResumeRed,
-                                        shape = RoundedCornerShape((3f * sc).dp),
+                                        shape = RoundedCornerShape((3f * cardScale).dp),
                                     )
                                     .padding(
-                                        horizontal = (6f * sc).dp,
-                                        vertical = (3f * sc).dp,
+                                        horizontal = (6f * cardScale).dp,
+                                        vertical = (3f * cardScale).dp,
                                     ),
                             )
                         }
