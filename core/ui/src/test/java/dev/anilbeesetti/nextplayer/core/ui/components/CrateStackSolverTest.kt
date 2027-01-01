@@ -49,9 +49,14 @@ class CrateStackSolverTest {
         assertEquals(72f, railWidthDp(892, 412).value, 0.1f)
         assertEquals(58f, railWidthDp(640, 360).value, 0.1f)
 
-        // 1440 - 108 rail = 1332 aw -> 400 side pane -> 932 aw2 (>= 900), 900 - 126 tb = 774 ah
+        // Prototype with SB=26 + INSET=17: 1440 - 108 rail = 1332 aw -> 400 side pane -> 932 aw2 (>= 900), 900 - 126 tb - 26 sb - 17 inset = 731 ah
+        val protoResult = solveCrateLayout(932f, 731f, folderCount = 18)
+        assertApprox(590.4f, protoResult.cardWidthDp, tol = 1.0f, label = "1440x900 proto card width")
+        assertTrue("expected at least 3 behind", protoResult.behindCount >= 3)
+
+        // Without simulated status bar/inset (774 ah): fits larger 619.2dp card with 3 behind
         val result = solveCrateLayout(932f, 774f, folderCount = 18)
-        assertApprox(590.4f, result.cardWidthDp, tol = 1.0f, label = "1440x900 card width")
+        assertApprox(619.2f, result.cardWidthDp, tol = 1.0f, label = "1440x900 card width")
         assertTrue("expected at least 3 behind", result.behindCount >= 3)
     }
 }
