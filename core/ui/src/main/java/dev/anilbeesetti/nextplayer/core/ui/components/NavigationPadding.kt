@@ -17,7 +17,8 @@ val LocalTopLevelOverlaySetter = staticCompositionLocalOf<(((@Composable () -> U
 
 fun crateScaleFactor(winWidthDp: Int, winHeightDp: Int): Float {
     if (winHeightDp < 520) return 1f
-    return (1f + (minOf(winWidthDp, winHeightDp) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
+    val maxScale = if (winWidthDp > winHeightDp) 1.35f else 1.9f
+    return (1f + (minOf(winWidthDp, winHeightDp) - 412f) / 412f * 0.6f).coerceIn(1f, maxScale)
 }
 
 fun crateTopBarHeightDp(winWidthDp: Int, winHeightDp: Int): Dp {
@@ -34,7 +35,8 @@ fun railWidthDp(winWidthDp: Int, winHeightDp: Int): Dp {
         return if (winWidthDp < 720) 58.dp else 72.dp
     }
     val sc = crateScaleFactor(winWidthDp, winHeightDp)
-    return (106f * sc).roundToInt().dp
+    val baseRail = if (winWidthDp > winHeightDp) 80f else 106f
+    return (baseRail * sc).roundToInt().dp
 }
 
 fun bottomNavHeightDp(winWidthDp: Int, winHeightDp: Int): Dp {

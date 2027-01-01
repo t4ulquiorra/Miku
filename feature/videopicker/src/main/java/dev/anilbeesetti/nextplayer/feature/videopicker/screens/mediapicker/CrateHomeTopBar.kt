@@ -224,11 +224,7 @@ fun CrateHomeTopBar(
     val winW = config.screenWidthDp
     val winH = config.screenHeightDp
     val compact = winH < 520
-    val sc = if (compact) {
-        1f
-    } else {
-        (1f + (minOf(winW, winH) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
-    }
+    val sc = dev.anilbeesetti.nextplayer.core.ui.components.crateScaleFactor(winW, winH)
     val xtra = (22f * (if (compact) 0.8f else sc)).roundToInt()
     val barHeight = crateTopBarHeightDp(winW, winH)
     val density = LocalDensity.current
@@ -1337,11 +1333,7 @@ fun CrateSortCard(
     val winW = config.screenWidthDp
     val winH = config.screenHeightDp
     val compact = winH < 520
-    val sc = if (compact) {
-        1f
-    } else {
-        (1f + (minOf(winW, winH) - 412f) / 412f * 0.6f).coerceIn(1f, 1.9f)
-    }
+    val sc = dev.anilbeesetti.nextplayer.core.ui.components.crateScaleFactor(winW, winH)
     val animationsEnabled = rememberAnimationsEnabled()
     val slideProgress by animateFloatAsState(
         targetValue = if (isOpen) 1f else 0f,

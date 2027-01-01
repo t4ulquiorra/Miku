@@ -127,7 +127,7 @@ fun solveCrateLayout(
     val ah = availableHeightDp.coerceAtLeast(1f)
     val wideScr = aw / ah >= 1.3f
     val a0 = if (wideScr) 2.0f else 1.56f
-    val capW = if (wideScr) 820f else 560f
+    val capW = if (wideScr) 820f else if (aw >= 900f) 720f else 560f
     val m = (aw * 0.03f).coerceIn(10f, 18f)
     val base = if (a0 < 1.7f) minOf(aw * 0.835f, capW) else minOf(aw - 2f * m, capW)
     val nMax = (folderCount - 1).coerceAtLeast(0)
@@ -175,8 +175,9 @@ fun solveCrateLayout(
     }
 
     var sc0 = 1.0f
+    val primaryTargetBehind = if (aw >= 900f) 3 else 4
     while (sc0 >= 0.749f) {
-        val r0 = fit(a0, sc0, 4)
+        val r0 = fit(a0, sc0, primaryTargetBehind)
         if (r0.ok) return r0
         sc0 -= 0.02f
     }

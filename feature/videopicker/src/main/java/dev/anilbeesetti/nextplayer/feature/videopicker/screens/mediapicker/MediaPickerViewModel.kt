@@ -236,7 +236,15 @@ class MediaPickerViewModel(
         val folders = (stateInternal.value.mediaDataState as? DataState.Success)?.value?.folders ?: return
         val frontFolder = folders.getOrNull(index) ?: return
 
+        // Show cached video list immediately (or keep previous list until ready)
+        val cachedVideos = stateInternal.value.crateVideosCache[frontFolder.path]
         if (stateInternal.value.settledCrateFolderPath != frontFolder.path) {
+            stateInternal.update { state ->
+                state.copy(
+                    settledCrateFolderPath = frontFolder.path,
+                    settledCrateVideos = cachedVideos ?: state.settledCrateVideos,
+                )
+            }
             crateFrontVideosJob?.cancel()
             crateFrontVideosJob = viewModelScope.launch {
                 getSortedVideosUseCase(frontFolder.path).collect { videos ->
@@ -256,6 +264,7 @@ class MediaPickerViewModel(
                         state.copy(
                             settledCrateFolderPath = frontFolder.path,
                             settledCrateVideos = direct,
+                            crateVideosCache = putBounded(state.crateVideosCache, frontFolder.path, direct),
                             cratePreviewCache = state.cratePreviewCache + (frontFolder.path to previews),
                         )
                     }
@@ -263,27 +272,49 @@ class MediaPickerViewModel(
             }
         }
 
+        // Preload full video lists & first 3 previews for the 2 folders before and after the front
         crateNearbyPreviewsJob?.cancel()
         crateNearbyPreviewsJob = viewModelScope.launch {
-            for (offset in 1..2) {
+            val offsets = listOf(1, -1, 2, -2)
+            for (offset in offsets) {
                 val f = folders.getOrNull(index + offset) ?: continue
-                if (stateInternal.value.cratePreviewCache.containsKey(f.path)) continue
+                if (stateInternal.value.crateVideosCache.containsKey(f.path) &&
+                    stateInternal.value.cratePreviewCache.containsKey(f.path)
+                ) {
+                    continue
+                }
                 val videos = getSortedVideosUseCase(f.path).first()
-                val previews = videos
-                    .filter { it.parentPath == f.path }
-                    .take(3)
-                    .map { v ->
-                        CrateCardVideoPreview(
-                            title = v.displayName,
-                            durationMillis = v.duration,
-                            uriString = v.uriString,
-                        )
-                    }
+                val direct = videos.filter { it.parentPath == f.path }
+                FolderMediaSeedCache.put(
+                    f.path,
+                    MediaHolder(folders = emptyList(), videos = direct),
+                )
+                val previews = direct.take(3).map { v ->
+                    CrateCardVideoPreview(
+                        title = v.displayName,
+                        durationMillis = v.duration,
+                        uriString = v.uriString,
+                    )
+                }
                 stateInternal.update { state ->
-                    state.copy(cratePreviewCache = state.cratePreviewCache + (f.path to previews))
+                    state.copy(
+                        crateVideosCache = putBounded(state.crateVideosCache, f.path, direct),
+                        cratePreviewCache = state.cratePreviewCache + (f.path to previews),
+                    )
                 }
             }
         }
+    }
+
+    private fun <K, V> putBounded(map: Map<K, V>, key: K, value: V, maxSize: Int = 24): Map<K, V> {
+        if (map.size < maxSize || map.containsKey(key)) {
+            return map + (key to value)
+        }
+        val copy = LinkedHashMap(map)
+        val firstKey = copy.keys.firstOrNull()
+        if (firstKey != null) copy.remove(firstKey)
+        copy[key] = value
+        return copy
     }
 
     private fun startMediaCollection() {
@@ -316,8 +347,20 @@ class MediaPickerViewModel(
 
     private fun collectPreferences() {
         viewModelScope.launch {
-            preferencesRepository.applicationPreferences.collect {
-                stateInternal.update { currentState -> currentState.copy(preferences = it) }
+            preferencesRepository.applicationPreferences.collect { prefs ->
+                stateInternal.update { currentState ->
+                    val sortChanged = currentState.preferences.sortBy != prefs.sortBy ||
+                        currentState.preferences.sortOrder != prefs.sortOrder
+                    if (sortChanged) {
+                        currentState.copy(
+                            preferences = prefs,
+                            crateVideosCache = emptyMap(),
+                            cratePreviewCache = emptyMap(),
+                        )
+                    } else {
+                        currentState.copy(preferences = prefs)
+                    }
+                }
             }
         }
     }
@@ -706,6 +749,7 @@ data class MediaPickerUiState(
     val playlists: List<PlaylistSummary> = emptyList(),
     val addToPlaylistState: AddToPlaylistState = AddToPlaylistState(),
     val cratePreviewCache: Map<String, List<CrateCardVideoPreview>> = emptyMap(),
+    val crateVideosCache: Map<String, List<Video>> = emptyMap(),
     val settledCrateFolderPath: String? = null,
     val settledCrateVideos: List<Video> = emptyList(),
 ) {

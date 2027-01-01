@@ -95,8 +95,10 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
@@ -569,10 +571,31 @@ internal fun MediaPickerScreenContent(
                                                 derivedStateOf { stackState.pos.roundToInt().coerceIn(0, folders.lastIndex) }
                                             }
                                             val frontFolder = folders[frontIdx]
-                                            val paneVideos = if (state.settledCrateFolderPath == frontFolder.path) {
-                                                state.settledCrateVideos
-                                            } else {
-                                                emptyList()
+                                            val paneVideos = state.crateVideosCache[frontFolder.path]
+                                                ?: state.settledCrateVideos.takeIf { it.isNotEmpty() }
+                                                ?: emptyList()
+                                            val thumbSizeRef = remember { intArrayOf(0, 0) }
+                                            val imageLoader = remember(context) { context.imageLoader }
+
+                                            LaunchedEffect(frontIdx, folders, state.cratePreviewCache, state.preferences.showThumbnailField) {
+                                                if (!state.preferences.showThumbnailField) return@LaunchedEffect
+                                                val wPx = thumbSizeRef[0]
+                                                val hPx = thumbSizeRef[1]
+                                                if (wPx <= 0 || hPx <= 0) return@LaunchedEffect
+                                                for (offset in listOf(0, 1, -1, 2, -2)) {
+                                                    val f = folders.getOrNull(frontIdx + offset) ?: continue
+                                                    val previews = state.cratePreviewCache[f.path] ?: continue
+                                                    for (preview in previews.take(3)) {
+                                                        val uri = preview.uriString ?: continue
+                                                        val req = ImageRequest.Builder(context)
+                                                            .data(uri)
+                                                            .size(wPx, hPx)
+                                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                                            .diskCachePolicy(CachePolicy.ENABLED)
+                                                            .build()
+                                                        imageLoader.enqueue(req)
+                                                    }
+                                                }
                                             }
 
                                             Row(modifier = Modifier.fillMaxSize()) {
@@ -590,29 +613,23 @@ internal fun MediaPickerScreenContent(
                                                     openOnFrontCardTap = false,
                                                     previewsForFolder = { f -> state.cratePreviewCache[f.path].orEmpty() },
                                                     thumbnailContent = { uriString, widthPx, heightPx, thumbMod ->
-                                                        var settledUri by remember { mutableStateOf<String?>(null) }
-                                                        LaunchedEffect(uriString, stackState.isMoving) {
-                                                            if (!stackState.isMoving) {
-                                                                settledUri = uriString
-                                                            }
+                                                        thumbSizeRef[0] = widthPx
+                                                        thumbSizeRef[1] = heightPx
+                                                        val req = remember(uriString, widthPx, heightPx) {
+                                                            ImageRequest.Builder(context)
+                                                                .data(uriString)
+                                                                .size(widthPx, heightPx)
+                                                                .crossfade(120)
+                                                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                                                .diskCachePolicy(CachePolicy.ENABLED)
+                                                                .build()
                                                         }
-                                                        val activeUri = settledUri
-                                                        if (activeUri != null) {
-                                                            val req = remember(activeUri, widthPx, heightPx) {
-                                                                ImageRequest.Builder(context)
-                                                                    .data(activeUri)
-                                                                    .size(widthPx, heightPx)
-                                                                    .memoryCachePolicy(CachePolicy.ENABLED)
-                                                                    .diskCachePolicy(CachePolicy.ENABLED)
-                                                                    .build()
-                                                            }
-                                                            AsyncImage(
-                                                                model = req,
-                                                                contentDescription = null,
-                                                                contentScale = ContentScale.Crop,
-                                                                modifier = thumbMod,
-                                                            )
-                                                        }
+                                                        AsyncImage(
+                                                            model = req,
+                                                            contentDescription = null,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = thumbMod,
+                                                        )
                                                     },
                                                     onOpenFolder = { idx ->
                                                         folders.getOrNull(idx)?.let { f ->

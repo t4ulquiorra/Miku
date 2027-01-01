@@ -36,4 +36,22 @@ class CrateStackSolverTest {
             assertEquals("${aw}x${ah} behindCount", expectedBehind, result.behindCount)
         }
     }
+
+    @Test
+    fun landscapeTabletCapsChromeAndUsesLargerNonWideCard() {
+        val sc = crateScaleFactor(1440, 900)
+        assertApprox(1.35f, sc, tol = 0.001f, label = "1440x900 landscape scale cap")
+        assertEquals(108f, railWidthDp(1440, 900).value, 0.1f)
+        // Portrait remains uncapped up to 1.9
+        assertTrue(crateScaleFactor(900, 1440) > 1.35f)
+        // Compact phone landscape stays unchanged
+        assertEquals(1f, crateScaleFactor(892, 412), 0.001f)
+        assertEquals(72f, railWidthDp(892, 412).value, 0.1f)
+        assertEquals(58f, railWidthDp(640, 360).value, 0.1f)
+
+        // 1440 - 108 rail = 1332 aw -> 400 side pane -> 932 aw2 (>= 900), 900 - 126 tb = 774 ah
+        val result = solveCrateLayout(932f, 774f, folderCount = 18)
+        assertApprox(590.4f, result.cardWidthDp, tol = 1.0f, label = "1440x900 card width")
+        assertTrue("expected at least 3 behind", result.behindCount >= 3)
+    }
 }

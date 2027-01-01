@@ -1261,7 +1261,7 @@ var pos=0,target=0,vel=0,dirty=true,cards=[];
 
 /* ---------- THE RULE: screen -> card size, shape, how many behind ---------- */
 function solve(aw,ah){
-  var wideScr=aw/ah>=1.3,A0=wideScr?2.0:1.56,capW=wideScr?820:560;
+  var wideScr=aw/ah>=1.3,A0=wideScr?2.0:1.56,capW=wideScr?820:(aw>=900?720:560);
   var m=clamp(aw*.03,10,18);
   var base=A0<1.7?Math.min(aw*.835,capW):Math.min(aw-2*m,capW);
   function fit(A,sc,tgt){
@@ -1279,7 +1279,7 @@ function solve(aw,ah){
     return{ok:n>=minN&&n>=0,W:W,H:H,A:A,t:t,rise:rise,tabH:tabH,n:Math.max(n,0),P:P,Z:Z,oyK:oyK,s:sc,nMax:nMax,m:m};
   }
   /* 1) deep stack first: at least 4 folders behind, card no smaller than 75% of the approved size */
-  for(var sc0=1;sc0>=.749;sc0-=.02){var r0=fit(A0,sc0,4);if(r0.ok)return r0}
+  for(var sc0=1;sc0>=.749;sc0-=.02){var r0=fit(A0,sc0,aw>=900?3:4);if(r0.ok)return r0}
   /* 2) otherwise settle for 2 behind and let the card shrink / change shape */
   var r=fit(A0,1,2);
   if(r.ok)return r;
@@ -1298,7 +1298,7 @@ function solve(aw,ah){
 var chromeTop=78,chromeBot=60;
 function layout(){
   var W=G.W,H=G.H;
-  var sbOn=!!$('cbSB')&&$('cbSB').checked, SB=sbOn?26:0, cmp=H<520, SC=cmp?1:Math.max(1,Math.min(1.9,1+(Math.min(W,H)-412)/412*.6)), TB=cmp?50:Math.round(71*SC), RAILW=cmp?(W<720?58:72):Math.round(106*SC), NAVH=Math.round(76*SC), INSET=cmp?12:17;
+  var sbOn=!!$('cbSB')&&$('cbSB').checked, SB=sbOn?26:0, cmp=H<520, SC=cmp?1:Math.max(1,Math.min(W>H?1.35:1.9,1+(Math.min(W,H)-412)/412*.6)), TB=cmp?50:Math.round(71*SC), RAILW=cmp?(W<720?58:72):Math.round((W>H?80:106)*SC), NAVH=Math.round(76*SC), INSET=cmp?12:17;
   var rail=W>=600&&W>H, left=rail?RAILW:0;
   var px=+($('spx')?$('spx').value:22),lx=+($('slx')?$('slx').value:24),xtra=Math.round(px*(cmp?.8:SC));TB+=xtra;
   screen.style.setProperty('--xb',xtra+'px');screen.style.setProperty('--lxv',(lx*(cmp?.7:1)).toFixed(1));
