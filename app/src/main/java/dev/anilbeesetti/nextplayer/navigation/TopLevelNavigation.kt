@@ -286,13 +286,32 @@ class TopLevelNavState(
     val isHomeRootActive: Boolean
         get() = selectedIndex == 0 && currentStack.size == 1
 
+    private val mediaRootContentKey: Any = NavEntry(key = startRoute) {}.contentKey
+    private val emptyHomeSlotContentKey: Any = NavEntry(key = EmptyHomeSlotKey) {}.contentKey
+
     /** Raw routes and Navigation 3 content keys for the top-level destinations. */
     val topLevelContentKeys: Set<Any> = (destinations.flatMap { dest ->
         listOf(
             dest.route,
             NavEntry(key = dest.route) {}.contentKey,
         )
-    } + listOf(EmptyHomeSlotKey, NavEntry(key = EmptyHomeSlotKey) {}.contentKey)).toSet()
+    } + listOf(EmptyHomeSlotKey, emptyHomeSlotContentKey)).toSet()
+
+    /** True when [contentKey] is the persistent Home root rendered outside [androidx.navigation3.ui.NavDisplay]. */
+    fun isMediaRootKey(contentKey: Any?): Boolean =
+        contentKey == startRoute || contentKey == mediaRootContentKey
+
+    /** True when [contentKey] is the empty placeholder slot inside [androidx.navigation3.ui.NavDisplay]. */
+    fun isEmptyHomeSlotKey(contentKey: Any?): Boolean =
+        contentKey == EmptyHomeSlotKey || contentKey == emptyHomeSlotContentKey
+
+    /**
+     * Only entries actually rendered inside [androidx.navigation3.ui.NavDisplay] may read
+     * `LocalNavAnimatedContentScope`. The persistent Home root is animated by its own outer
+     * `graphicsLayer` in `MainActivity`, so it must skip `navigationTransitionModifier`.
+     */
+    fun shouldApplyNavTransition(contentKey: Any?): Boolean =
+        !isMediaRootKey(contentKey) && !isEmptyHomeSlotKey(contentKey)
 
     fun switchTo(route: NavKey) {
         val index = destinations.indexOfFirst { it.route == route }
@@ -317,7 +336,7 @@ class TopLevelNavState(
 
     private fun destinationIndexFor(contentKey: Any?): Int {
         if (contentKey == null) return -1
-        if (contentKey == EmptyHomeSlotKey || contentKey == NavEntry(key = EmptyHomeSlotKey) {}.contentKey) {
+        if (isEmptyHomeSlotKey(contentKey)) {
             return 0
         }
         return destinations.indexOfFirst { dest ->
@@ -373,14 +392,18 @@ class TopLevelNavState(
         } else {
             emptyList()
         }
-        return if (selectedIndex == 0) {
-            if (mediaEntries.size > 1) {
-                (listOf(slotEntry) + mediaEntries.drop(1)).toMutableStateList()
+        val mediaSnapshot = mediaEntries.toList()
+        val secondarySnapshot = activeSecondaryEntries.toList()
+        return remember(slotEntry, selectedIndex, mediaSnapshot, secondarySnapshot) {
+            if (selectedIndex == 0) {
+                if (mediaSnapshot.size > 1) {
+                    (listOf(slotEntry) + mediaSnapshot.drop(1)).toMutableStateList()
+                } else {
+                    listOf(slotEntry).toMutableStateList()
+                }
             } else {
-                listOf(slotEntry).toMutableStateList()
+                (listOf(slotEntry) + secondarySnapshot).toMutableStateList()
             }
-        } else {
-            (listOf(slotEntry) + activeSecondaryEntries).toMutableStateList()
         }
     }
 }
@@ -510,9 +533,7 @@ internal fun TopLevelNavState.navigationTransitionModifier(entry: NavEntry<NavKe
     }
     if (isNavigationBetweenTopLevelDestinations(initialState, targetState)) {
         val dir = tabDirectionBetween(initialState, targetState)
-        val isEmptySlot = entry.contentKey == EmptyHomeSlotKey ||
-            entry.contentKey == NavEntry(key = EmptyHomeSlotKey) {}.contentKey
-        if (isEmptySlot) return Modifier
+        if (isEmptyHomeSlotKey(entry.contentKey)) return Modifier
 
         val enterExitProgress = visibility.animateFloat(
             transitionSpec = {

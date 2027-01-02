@@ -256,32 +256,31 @@ class MainActivity : FragmentActivity() {
                         val railPadding = layoutPaddingValues.calculateStartPadding(
                             LocalLayoutDirection.current,
                         )
-                        val mediaRootContentKey = remember {
-                            NavEntry(key = TopLevelDestination.MEDIA.route) {}.contentKey
-                        }
                         val navigationInsetsDecorator = remember(
                             navState,
                             railPadding,
-                            mediaRootContentKey,
                         ) {
                             NavEntryDecorator<NavKey> { entry ->
                                 val isTopLevel = navState.topLevelContentKeys.contains(entry.contentKey)
-                                val isMediaRoot = entry.contentKey == mediaRootContentKey ||
-                                    entry.contentKey == TopLevelDestination.MEDIA.route
+                                val isMediaRoot = navState.isMediaRootKey(entry.contentKey)
                                 // Reserve rail space per entry without resizing the animated display.
-                                // Media root handles rail padding on its body so CrateHomeTopBar spans full width.
-                                Box(
-                                    navState.navigationTransitionModifier(entry).thenIf(
-                                        isTopLevel && !isMediaRoot,
-                                    ) {
-                                        padding(start = railPadding)
-                                            .consumeWindowInsets(
-                                                WindowInsets.displayCutout.only(
-                                                    WindowInsetsSides.Start,
-                                                ),
-                                            )
-                                    },
-                                ) { entry.Content() }
+                                // Persistent Home root is rendered outside NavDisplay (no LocalNavAnimatedContentScope)
+                                // and animated by its own outer graphicsLayer, so skip navigationTransitionModifier.
+                                val entryModifier = if (navState.shouldApplyNavTransition(entry.contentKey)) {
+                                    navState.navigationTransitionModifier(entry)
+                                } else {
+                                    Modifier
+                                }.thenIf(
+                                    isTopLevel && !isMediaRoot,
+                                ) {
+                                    padding(start = railPadding)
+                                        .consumeWindowInsets(
+                                            WindowInsets.displayCutout.only(
+                                                WindowInsetsSides.Start,
+                                            ),
+                                        )
+                                }
+                                Box(entryModifier) { entry.Content() }
                             }
                         }
                         val isHomeTabVisible = navState.selectedIndex == 0
