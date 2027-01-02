@@ -251,12 +251,15 @@ fun rememberTopLevelNavState(): TopLevelNavState {
     }
 }
 
+/** Placeholder root inside NavDisplay while the real MEDIA root stays persistently mounted underneath. */
+internal data object EmptyHomeSlotKey : NavKey
+
 /**
  * Holds the per-tab back stacks and the currently selected tab, and flattens them into the single
  * list of entries that [androidx.navigation3.ui.NavDisplay] renders.
  *
- * The start tab's stack is always kept at the base, so a non-start tab is displayed *on top* of it;
- * this makes back navigation from a secondary tab fall through to the start tab.
+ * The start tab's root entry is kept permanently mounted underneath [androidx.navigation3.ui.NavDisplay]
+ * so returning to Home never re-composes the crate or reloads thumbnails.
  */
 @Stable
 class TopLevelNavState(
@@ -267,53 +270,99 @@ class TopLevelNavState(
     var selectedIndex by selectedIndexState
         private set
 
-    private val startRoute: NavKey get() = destinations.first().route
+    internal var lastTabDirection: Int = 1
+        private set
+
+    internal var previousSelectedIndex: Int = 0
+        private set
+
+    val startRoute: NavKey get() = destinations.first().route
 
     val topLevelRoute: NavKey get() = destinations[selectedIndex].route
 
     /** The back stack of the currently selected tab — navigation targets are added here. */
     val currentStack: NavBackStack<NavKey> get() = backStacks.getValue(key = topLevelRoute)
 
-    private val stacksInUse: List<NavKey>
-        get() = if (selectedIndex == 0) {
-            listOf(element = startRoute)
-        } else {
-            listOf(
-                startRoute,
-                topLevelRoute,
-            )
-        }
+    val isHomeRootActive: Boolean
+        get() = selectedIndex == 0 && currentStack.size == 1
 
     /** Raw routes and Navigation 3 content keys for the top-level destinations. */
-    val topLevelContentKeys: Set<Any> = destinations.flatMap { dest ->
+    val topLevelContentKeys: Set<Any> = (destinations.flatMap { dest ->
         listOf(
             dest.route,
             NavEntry(key = dest.route) {}.contentKey,
         )
-    }.toSet()
+    } + listOf(EmptyHomeSlotKey, NavEntry(key = EmptyHomeSlotKey) {}.contentKey)).toSet()
 
     fun switchTo(route: NavKey) {
         val index = destinations.indexOfFirst { it.route == route }
-        if (index >= 0) selectedIndex = index
+        if (index >= 0 && index != selectedIndex) {
+            previousSelectedIndex = selectedIndex
+            lastTabDirection = if (index > selectedIndex) 1 else -1
+            selectedIndex = index
+        }
     }
 
     fun goBack() {
         val stack = currentStack
         when {
             stack.size > 1 -> stack.removeLastOrNull()
-            selectedIndex != 0 -> selectedIndex = 0
+            selectedIndex != 0 -> {
+                previousSelectedIndex = selectedIndex
+                lastTabDirection = -1
+                selectedIndex = 0
+            }
+        }
+    }
+
+    private fun destinationIndexFor(contentKey: Any?): Int {
+        if (contentKey == null) return -1
+        if (contentKey == EmptyHomeSlotKey || contentKey == NavEntry(key = EmptyHomeSlotKey) {}.contentKey) {
+            return 0
+        }
+        return destinations.indexOfFirst { dest ->
+            dest.route == contentKey || NavEntry(key = dest.route) {}.contentKey == contentKey
+        }
+    }
+
+    internal fun tabDirectionBetween(initial: Scene<NavKey>, target: Scene<NavKey>): Int {
+        val i = destinationIndexFor(initial.entries.lastOrNull()?.contentKey)
+        val t = destinationIndexFor(target.entries.lastOrNull()?.contentKey)
+        return if (i >= 0 && t >= 0 && i != t) {
+            if (t > i) 1 else -1
+        } else {
+            lastTabDirection
         }
     }
 
     @Composable
-    fun rememberEntries(
+    fun rememberMediaDecoratedEntries(
+        entryProvider: (NavKey) -> NavEntry<NavKey>,
+        entryDecorator: NavEntryDecorator<NavKey>,
+    ): List<NavEntry<NavKey>> = rememberDecoratedNavEntries(
+        backStack = backStacks.getValue(startRoute),
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+            entryDecorator,
+        ),
+        entryProvider = entryProvider,
+    )
+
+    @Composable
+    fun rememberOverlayEntries(
+        mediaEntries: List<NavEntry<NavKey>>,
         entryProvider: (NavKey) -> NavEntry<NavKey>,
         entryDecorator: NavEntryDecorator<NavKey>,
     ): SnapshotStateList<NavEntry<NavKey>> {
-        val decoratedByRoute = LinkedHashMap<NavKey, List<NavEntry<NavKey>>>()
-        for (dest in destinations) {
-            decoratedByRoute[dest.route] = rememberDecoratedNavEntries(
-                backStack = backStacks.getValue(dest.route),
+        val slotEntry = remember {
+            NavEntry<NavKey>(key = EmptyHomeSlotKey) {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+        }
+        val activeSecondaryEntries = if (selectedIndex != 0) {
+            rememberDecoratedNavEntries(
+                backStack = backStacks.getValue(topLevelRoute),
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator(),
@@ -321,8 +370,18 @@ class TopLevelNavState(
                 ),
                 entryProvider = entryProvider,
             )
+        } else {
+            emptyList()
         }
-        return stacksInUse.flatMap { decoratedByRoute.getValue(key = it) }.toMutableStateList()
+        return if (selectedIndex == 0) {
+            if (mediaEntries.size > 1) {
+                (listOf(slotEntry) + mediaEntries.drop(1)).toMutableStateList()
+            } else {
+                listOf(slotEntry).toMutableStateList()
+            }
+        } else {
+            (listOf(slotEntry) + activeSecondaryEntries).toMutableStateList()
+        }
     }
 }
 
@@ -360,6 +419,12 @@ private fun Scene<NavKey>.isPoppingTo(targetState: Scene<NavKey>): Boolean = pre
     it.contentKey == targetState.entries.lastOrNull()?.contentKey
 }
 
+internal const val TAB_SWAP_DURATION_MILLIS = 280
+internal const val TAB_EXIT_FADE_MILLIS = 100
+internal const val TAB_ENTER_FADE_DELAY_MILLIS = 90
+internal const val TAB_ENTER_FADE_MILLIS = 190
+internal val TabSwingEasing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1.0f)
+
 internal fun TopLevelNavState.navigationTransition(
     initialState: Scene<NavKey>,
     targetState: Scene<NavKey>,
@@ -370,18 +435,17 @@ internal fun TopLevelNavState.navigationTransition(
             targetState = targetState,
         )
     ) {
-        return fadeIn(
-            animationSpec = tween(
-                durationMillis = 200,
-                easing = LinearEasing,
+        // Timing shell only; actual paper-sheet swing runs via graphicsLayer in navigationTransitionModifier
+        // so there is zero layout work per frame and no messy crossfade overlap.
+        return ContentTransform(
+            targetContentEnter = fadeIn(
+                animationSpec = tween(durationMillis = 1, delayMillis = TAB_ENTER_FADE_DELAY_MILLIS),
             ),
-        ) togetherWith
-            fadeOut(
-                animationSpec = tween(
-                    durationMillis = 200,
-                    easing = LinearEasing,
-                ),
-            )
+            initialContentExit = fadeOut(
+                animationSpec = tween(durationMillis = TAB_EXIT_FADE_MILLIS, easing = FastOutSlowInEasing),
+            ),
+            targetContentZIndex = 1f,
+        )
     }
 
     val isPop = initialState.isPoppingTo(targetState)
@@ -441,13 +505,51 @@ internal fun TopLevelNavState.navigationTransitionModifier(entry: NavEntry<NavKe
     ) { if (it == EnterExitState.Visible) 0f else MAX_SCRIM_ALPHA }
     val cornerShape = rememberDisplayCornerShape()
 
-    if (initialState == targetState ||
-        isNavigationBetweenTopLevelDestinations(
-            initialState,
-            targetState,
-        )
-    ) {
+    if (initialState == targetState) {
         return Modifier
+    }
+    if (isNavigationBetweenTopLevelDestinations(initialState, targetState)) {
+        val dir = tabDirectionBetween(initialState, targetState)
+        val isEmptySlot = entry.contentKey == EmptyHomeSlotKey ||
+            entry.contentKey == NavEntry(key = EmptyHomeSlotKey) {}.contentKey
+        if (isEmptySlot) return Modifier
+
+        val enterExitProgress = visibility.animateFloat(
+            transitionSpec = {
+                tween(durationMillis = TAB_SWAP_DURATION_MILLIS, easing = TabSwingEasing)
+            },
+            label = "tab_swing_progress",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+
+        val sheetAlpha = visibility.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) {
+                    tween(
+                        durationMillis = TAB_ENTER_FADE_MILLIS,
+                        delayMillis = TAB_ENTER_FADE_DELAY_MILLIS,
+                        easing = TabSwingEasing,
+                    )
+                } else {
+                    tween(
+                        durationMillis = TAB_EXIT_FADE_MILLIS,
+                        easing = FastOutSlowInEasing,
+                    )
+                }
+            },
+            label = "tab_swing_alpha",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+
+        val isEntering = visibility.targetState == EnterExitState.Visible
+        return Modifier.graphicsLayer {
+            val p = enterExitProgress.value
+            val offFrac = if (isEntering) dir * 0.28f * (1f - p) else -dir * 0.22f * (1f - p)
+            translationX = size.width * offFrac
+            val s = lerp(0.96f, 1f, p)
+            scaleX = s
+            scaleY = s
+            rotationZ = if (isEntering) dir * 1.2f * (1f - p) else -dir * 1.0f * (1f - p)
+            alpha = sheetAlpha.value
+        }
     }
     val bottomScene = if (isPop) targetState else initialState
     return if (entry.contentKey == bottomScene.entries.lastOrNull()?.contentKey) {

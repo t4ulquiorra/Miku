@@ -1263,9 +1263,9 @@ var pos=0,target=0,vel=0,dirty=true,cards=[];
 function solve(aw,ah){
   var wideScr=aw/ah>=1.3,A0=wideScr?2.0:1.56,capW=wideScr?820:(aw>=900?720:560);
   var m=clamp(aw*.03,10,18);
-  var base=A0<1.7?Math.min(aw*.835,capW):Math.min(aw-2*m,capW);
+  function baseFor(A){return A<1.7?Math.min(aw*.835,capW):Math.min(aw-2*m,Math.max(capW,820))}
   function fit(A,sc,tgt){
-    var W=base*sc,H=W/A,t=clamp((A-1.56)/(2-1.56),0,1);
+    var W=baseFor(A)*sc,H=W/A,t=clamp((A-1.56)/(2-1.56),0,1);
     var rise=Math.max(H*lerp(.245,.117,t),22);
     var wide=W>=640;
     var tabH=wide?Math.min(46,Math.max(30,H*.112)):Math.min(34,Math.max(26,W*.09));
@@ -1279,7 +1279,14 @@ function solve(aw,ah){
     return{ok:n>=minN&&n>=0,W:W,H:H,A:A,t:t,rise:rise,tabH:tabH,n:Math.max(n,0),P:P,Z:Z,oyK:oyK,s:sc,nMax:nMax,m:m};
   }
   /* 1) deep stack first: at least 4 folders behind, card no smaller than 75% of the approved size */
-  for(var sc0=1;sc0>=.749;sc0-=.02){var r0=fit(A0,sc0,aw>=900?3:4);if(r0.ok)return r0}
+  var keep=null;
+  for(var sc0=1;sc0>=.749;sc0-=.02){var r0=fit(A0,sc0,aw>=900?3:4);if(r0.ok){keep=r0;break}}
+  if(keep&&keep.s>=.9)return keep;
+  /* card had to shrink a lot: a wider, shorter card may use the space better (wider screen areas only) */
+  if(A0<1.7){var bestW=keep;[1.8,2.0].forEach(function(A){
+    for(var sc1=1;sc1>=.749;sc1-=.02){var c1=fit(A,sc1,aw>=900?3:4);if(c1.ok){if(!bestW||c1.W>bestW.W*1.08)bestW=c1;break}}
+  });if(bestW)return bestW}
+  if(keep)return keep;
   /* 2) otherwise settle for 2 behind and let the card shrink / change shape */
   var r=fit(A0,1,2);
   if(r.ok)return r;

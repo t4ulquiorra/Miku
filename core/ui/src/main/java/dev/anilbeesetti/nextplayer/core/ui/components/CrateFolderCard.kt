@@ -512,11 +512,11 @@ fun CrateFolderCard(
                     )
                 }
 
-                // Big title (wraps up to 2 lines; 1 line on SHORT/TINY; scaled by titleTextScale)
-                val titleMaxLines = if (heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY) {
-                    1
-                } else {
-                    2
+                // Big title (wraps up to 3 lines on tall cards, 2 normal, 1 on SHORT/TINY; scaled by titleTextScale)
+                val titleMaxLines = when {
+                    heightClass == CardHeightClass.SHORT || heightClass == CardHeightClass.TINY -> 1
+                    heightClass == CardHeightClass.ROOMY || cardHeight >= 320.dp -> 3
+                    else -> 2
                 }
                 val baseTitleDp = when {
                     heightClass == CardHeightClass.TINY ->

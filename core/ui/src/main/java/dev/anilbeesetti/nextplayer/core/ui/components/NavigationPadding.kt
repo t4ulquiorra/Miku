@@ -14,6 +14,7 @@ val LocalNavigationBottomPadding = compositionLocalOf { 0.dp }
 val LocalNavigationRailPadding = compositionLocalOf { 0.dp }
 val LocalHasTopLevelOverlay = staticCompositionLocalOf { false }
 val LocalTopLevelOverlaySetter = staticCompositionLocalOf<(((@Composable () -> Unit)?) -> Unit)> { {} }
+val LocalIsMediaTabActive = staticCompositionLocalOf { true }
 
 fun crateScaleFactor(winWidthDp: Int, winHeightDp: Int): Float {
     if (winHeightDp < 520) return 1f

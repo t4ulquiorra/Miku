@@ -129,11 +129,16 @@ fun solveCrateLayout(
     val a0 = if (wideScr) 2.0f else 1.56f
     val capW = if (wideScr) 820f else if (aw >= 900f) 720f else 560f
     val m = (aw * 0.03f).coerceIn(10f, 18f)
-    val base = if (a0 < 1.7f) minOf(aw * 0.835f, capW) else minOf(aw - 2f * m, capW)
     val nMax = (folderCount - 1).coerceAtLeast(0)
 
+    fun baseFor(shape: Float): Float = if (shape < 1.7f) {
+        minOf(aw * 0.835f, capW)
+    } else {
+        minOf(aw - 2f * m, maxOf(capW, 820f))
+    }
+
     fun fit(shape: Float, sc: Float, targetBehind: Int): CrateSolveResult {
-        val w = base * sc
+        val w = baseFor(shape) * sc
         val h = w / shape
         val t = ((shape - 1.56f) / (2.0f - 1.56f)).coerceIn(0f, 1f)
         val rise = maxOf(h * lerp(0.245f, 0.117f, t), 22f)
@@ -174,13 +179,38 @@ fun solveCrateLayout(
         )
     }
 
-    var sc0 = 1.0f
     val primaryTargetBehind = if (aw >= 900f) 3 else 4
+    var keep: CrateSolveResult? = null
+    var sc0 = 1.0f
     while (sc0 >= 0.749f) {
         val r0 = fit(a0, sc0, primaryTargetBehind)
-        if (r0.ok) return r0
+        if (r0.ok) {
+            keep = r0
+            break
+        }
         sc0 -= 0.02f
     }
+    if (keep != null && keep.scaleOfApproved >= 0.9f) return keep
+
+    // If the default card had to shrink below 90%, try wider shapes (1.8, 2.0) when A0 < 1.7
+    if (a0 < 1.7f) {
+        var bestW = keep
+        for (widerShape in floatArrayOf(1.8f, 2.0f)) {
+            var sc1 = 1.0f
+            while (sc1 >= 0.749f) {
+                val c1 = fit(widerShape, sc1, primaryTargetBehind)
+                if (c1.ok) {
+                    if (bestW == null || c1.cardWidthDp > bestW.cardWidthDp * 1.08f) {
+                        bestW = c1
+                    }
+                    break
+                }
+                sc1 -= 0.02f
+            }
+        }
+        if (bestW != null) return bestW
+    }
+    if (keep != null) return keep
 
     val r1 = fit(a0, 1.0f, 2)
     if (r1.ok) return r1

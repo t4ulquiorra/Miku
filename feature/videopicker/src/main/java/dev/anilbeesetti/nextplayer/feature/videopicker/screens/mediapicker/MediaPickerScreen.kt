@@ -67,6 +67,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,6 +129,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelBottomBarVisib
 import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelFab
 import dev.anilbeesetti.nextplayer.core.ui.components.CancelButton
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalHasTopLevelOverlay
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalIsMediaTabActive
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelOverlaySetter
@@ -251,10 +254,13 @@ internal fun MediaPickerScreenContent(
         }
     }
 
-    BindTopLevelBottomBarVisible(
-        visible =
-            state.folderName != null || !selectionManager.isInSelectionMode,
-    )
+    val isTabActive = LocalIsMediaTabActive.current
+    if (isTabActive) {
+        BindTopLevelBottomBarVisible(
+            visible =
+                state.folderName != null || !selectionManager.isInSelectionMode,
+        )
+    }
 
     val selectedItemsSize = selectionManager.selectionItems.size
     val totalItemsSize =
@@ -533,12 +539,18 @@ internal fun MediaPickerScreenContent(
                                     CrateFolderStyle.CRATE -> {
                                         val stackState = rememberCrateStackState(initialPos = initialIndex.toFloat())
 
-                                        LaunchedEffect(stackState.isMoving, stackState.pos, folders) {
-                                            if (!stackState.isMoving && folders.isNotEmpty()) {
-                                                val idx = stackState.pos.roundToInt().coerceIn(0, folders.lastIndex)
-                                                savedCrateFolderPath = folders[idx].path
-                                                onAction(MediaPickerAction.CrateSettledOnFolder(index = idx))
+                                        LaunchedEffect(stackState, folders) {
+                                            snapshotFlow {
+                                                stackState.isMoving to stackState.pos.roundToInt()
                                             }
+                                                .distinctUntilChanged()
+                                                .collect { (moving, rawIdx) ->
+                                                    if (!moving && folders.isNotEmpty()) {
+                                                        val idx = rawIdx.coerceIn(0, folders.lastIndex)
+                                                        savedCrateFolderPath = folders[idx].path
+                                                        onAction(MediaPickerAction.CrateSettledOnFolder(index = idx))
+                                                    }
+                                                }
                                         }
 
                                         LaunchedEffect(folders) {
@@ -817,7 +829,7 @@ internal fun MediaPickerScreenContent(
         }
     }
 
-    BackHandler(enabled = selectionManager.isInSelectionMode) {
+    BackHandler(enabled = isTabActive && selectionManager.isInSelectionMode) {
         selectionManager.exitSelectionMode()
     }
 
@@ -825,8 +837,14 @@ internal fun MediaPickerScreenContent(
     val setTopLevelOverlay = LocalTopLevelOverlaySetter.current
     if (hasTopLevelOverlay) {
         var ownsOverlay by remember { mutableStateOf(value = false) }
-        LaunchedEffect(showQuickSettingsDialog, state.preferences) {
-            if (showQuickSettingsDialog || ownsOverlay) {
+        LaunchedEffect(isTabActive, showQuickSettingsDialog, state.preferences) {
+            if (!isTabActive) {
+                showQuickSettingsDialog = false
+                if (ownsOverlay) {
+                    setTopLevelOverlay(null)
+                    ownsOverlay = false
+                }
+            } else if (showQuickSettingsDialog || ownsOverlay) {
                 ownsOverlay = true
                 setTopLevelOverlay {
                     LibraryViewSheet(

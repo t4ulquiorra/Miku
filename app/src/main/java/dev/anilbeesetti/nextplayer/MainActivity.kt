@@ -12,7 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -71,6 +73,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,6 +97,7 @@ import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
 import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.components.DeskBackground
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalHasTopLevelOverlay
+import dev.anilbeesetti.nextplayer.core.ui.components.LocalIsMediaTabActive
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationRailPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelOverlaySetter
@@ -100,6 +105,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.components.bottomNavInsetDp
 import dev.anilbeesetti.nextplayer.core.ui.components.crateTopBarHeightDp
 import dev.anilbeesetti.nextplayer.core.ui.components.railWidthDp
+import dev.anilbeesetti.nextplayer.core.ui.components.rememberAnimationsEnabled
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisibleSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelFabSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
@@ -109,6 +115,11 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.videopicker.navigation.MediaPickerRoute
 import dev.anilbeesetti.nextplayer.navigation.NextBottomRail
 import dev.anilbeesetti.nextplayer.navigation.NextNavigationRail
+import dev.anilbeesetti.nextplayer.navigation.TAB_ENTER_FADE_DELAY_MILLIS
+import dev.anilbeesetti.nextplayer.navigation.TAB_ENTER_FADE_MILLIS
+import dev.anilbeesetti.nextplayer.navigation.TAB_EXIT_FADE_MILLIS
+import dev.anilbeesetti.nextplayer.navigation.TAB_SWAP_DURATION_MILLIS
+import dev.anilbeesetti.nextplayer.navigation.TabSwingEasing
 import dev.anilbeesetti.nextplayer.navigation.TopLevelDestination
 import dev.anilbeesetti.nextplayer.navigation.TopLevelNavState
 import dev.anilbeesetti.nextplayer.navigation.mediaNavGraph
@@ -120,6 +131,7 @@ import dev.anilbeesetti.nextplayer.navigation.openPlaylist
 import dev.anilbeesetti.nextplayer.navigation.playlistNavGraph
 import dev.anilbeesetti.nextplayer.navigation.rememberTopLevelNavState
 import dev.anilbeesetti.nextplayer.navigation.settingsNavGraph
+import kotlinx.coroutines.launch
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToSettings
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -272,6 +284,64 @@ class MainActivity : FragmentActivity() {
                                 ) { entry.Content() }
                             }
                         }
+                        val isHomeTabVisible = navState.selectedIndex == 0
+                        val isHomeRootActive = navState.isHomeRootActive
+                        val animationsEnabled = rememberAnimationsEnabled()
+                        val homeProgress = remember { Animatable(if (isHomeTabVisible) 1f else 0f) }
+                        val homeAlpha = remember { Animatable(if (isHomeTabVisible) 1f else 0f) }
+                        val homeDir = if (navState.lastTabDirection >= 0) 1f else -1f
+                        var homeMounted by remember { mutableStateOf(false) }
+
+                        LaunchedEffect(isHomeTabVisible, animationsEnabled) {
+                            if (!homeMounted) {
+                                homeMounted = true
+                                homeProgress.snapTo(if (isHomeTabVisible) 1f else 0f)
+                                homeAlpha.snapTo(if (isHomeTabVisible) 1f else 0f)
+                                return@LaunchedEffect
+                            }
+                            if (!isHomeTabVisible) {
+                                topLevelOverlay = null
+                            }
+                            if (!animationsEnabled) {
+                                homeProgress.snapTo(if (isHomeTabVisible) 1f else 0f)
+                                homeAlpha.snapTo(if (isHomeTabVisible) 1f else 0f)
+                            } else if (isHomeTabVisible) {
+                                launch {
+                                    homeProgress.snapTo(0f)
+                                    homeProgress.animateTo(1f, tween(TAB_SWAP_DURATION_MILLIS, easing = TabSwingEasing))
+                                }
+                                launch {
+                                    homeAlpha.snapTo(0f)
+                                    homeAlpha.animateTo(
+                                        1f,
+                                        tween(
+                                            durationMillis = TAB_ENTER_FADE_MILLIS,
+                                            delayMillis = TAB_ENTER_FADE_DELAY_MILLIS,
+                                            easing = TabSwingEasing,
+                                        ),
+                                    )
+                                }
+                            } else {
+                                launch {
+                                    homeProgress.animateTo(0f, tween(TAB_EXIT_FADE_MILLIS, easing = FastOutSlowInEasing))
+                                }
+                                launch {
+                                    homeAlpha.animateTo(0f, tween(TAB_EXIT_FADE_MILLIS, easing = FastOutSlowInEasing))
+                                }
+                            }
+                        }
+
+                        val mediaEntries = navState.rememberMediaDecoratedEntries(
+                            entryProvider = provider,
+                            entryDecorator = navigationInsetsDecorator,
+                        )
+                        val overlayEntries = navState.rememberOverlayEntries(
+                            mediaEntries = mediaEntries,
+                            entryProvider = provider,
+                            entryDecorator = navigationInsetsDecorator,
+                        )
+                        val persistentHomeRoot = mediaEntries.firstOrNull()
+
                         CompositionLocalProvider(
                             LocalNavigationBottomPadding provides
                                 layoutPaddingValues.calculateBottomPadding(),
@@ -288,32 +358,64 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                         ) {
-                            NavDisplay(
-                                entries = navState.rememberEntries(
-                                    entryProvider = provider,
-                                    entryDecorator = navigationInsetsDecorator,
-                                ),
-                                onBack = { navState.goBack() },
-                                transitionSpec = {
-                                    navState.navigationTransition(
-                                        initialState = initialState,
-                                        targetState = targetState,
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                // Persistent Home layer: stays composed when switching tabs so returning
+                                // to Home never re-solves the crate or flashes dark thumbnails.
+                                if (persistentHomeRoot != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .zIndex(0f)
+                                            .graphicsLayer {
+                                                val a = homeAlpha.value
+                                                val p = homeProgress.value
+                                                alpha = a
+                                                if (a <= 0.001f && !isHomeTabVisible) {
+                                                    translationX = -100_000f
+                                                } else {
+                                                    translationX = size.width * homeDir * 0.22f * (1f - p)
+                                                    val s = lerp(0.96f, 1f, p)
+                                                    scaleX = s
+                                                    scaleY = s
+                                                }
+                                            },
+                                    ) {
+                                        CompositionLocalProvider(LocalIsMediaTabActive provides isHomeRootActive) {
+                                            persistentHomeRoot.Content()
+                                        }
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(1f),
+                                ) {
+                                    NavDisplay(
+                                        entries = overlayEntries,
+                                        onBack = { navState.goBack() },
+                                        transitionSpec = {
+                                            navState.navigationTransition(
+                                                initialState = initialState,
+                                                targetState = targetState,
+                                            )
+                                        },
+                                        popTransitionSpec = {
+                                            navState.navigationTransition(
+                                                initialState = initialState,
+                                                targetState = targetState,
+                                            )
+                                        },
+                                        predictivePopTransitionSpec = {
+                                            navState.navigationTransition(
+                                                initialState = initialState,
+                                                targetState = targetState,
+                                                isPredictive = true,
+                                            )
+                                        },
                                     )
-                                },
-                                popTransitionSpec = {
-                                    navState.navigationTransition(
-                                        initialState = initialState,
-                                        targetState = targetState,
-                                    )
-                                },
-                                predictivePopTransitionSpec = {
-                                    navState.navigationTransition(
-                                        initialState = initialState,
-                                        targetState = targetState,
-                                        isPredictive = true,
-                                    )
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }

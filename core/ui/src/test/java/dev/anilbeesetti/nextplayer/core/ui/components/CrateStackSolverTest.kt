@@ -50,13 +50,33 @@ class CrateStackSolverTest {
         assertEquals(58f, railWidthDp(640, 360).value, 0.1f)
 
         // Prototype with SB=26 + INSET=17: 1440 - 108 rail = 1332 aw -> 400 side pane -> 932 aw2 (>= 900), 900 - 126 tb - 26 sb - 17 inset = 731 ah
+        // Wider shape 1.8 is tried because 1.56 shrank below 0.9, producing 770.8dp (82.7% of aw2)
         val protoResult = solveCrateLayout(932f, 731f, folderCount = 18)
-        assertApprox(590.4f, protoResult.cardWidthDp, tol = 1.0f, label = "1440x900 proto card width")
+        assertApprox(770.8f, protoResult.cardWidthDp, tol = 1.0f, label = "1440x900 proto card width")
         assertTrue("expected at least 3 behind", protoResult.behindCount >= 3)
 
-        // Without simulated status bar/inset (774 ah): fits larger 619.2dp card with 3 behind
+        // Without simulated status bar/inset (774 ah): wider shape 1.8 fits 820.0dp card with 3 behind
         val result = solveCrateLayout(932f, 774f, folderCount = 18)
-        assertApprox(619.2f, result.cardWidthDp, tol = 1.0f, label = "1440x900 card width")
+        assertApprox(820.0f, result.cardWidthDp, tol = 1.0f, label = "1440x900 card width")
         assertTrue("expected at least 3 behind", result.behindCount >= 3)
+    }
+
+    @Test
+    fun mediumWindowPrefersWiderCardAndKeepsPhoneUnchanged() {
+        // 600x750dp window after top bar (116dp) and bottom nav (95dp) leaves ~600x539dp crate area
+        val topH = crateTopBarHeightDp(600, 750).value
+        val navH = bottomNavHeightDp(600, 750).value
+        val crateAh = 750f - topH - navH
+        val medium = solveCrateLayout(600f, crateAh, folderCount = 18)
+        assertTrue(
+            "expected card width >= 90% of 600dp (540dp) for 600x${crateAh}dp, got ${medium.cardWidthDp}",
+            medium.cardWidthDp >= 540f,
+        )
+
+        // 412x892dp phone stays unchanged at 1.56 shape (83.5% = 344.0dp)
+        val phone = solveCrateLayout(412f, 892f, folderCount = 18)
+        assertApprox(344.0f, phone.cardWidthDp, tol = 0.2f, label = "412x892 width")
+        assertApprox(220.5f, phone.cardHeightDp, tol = 0.2f, label = "412x892 height")
+        assertEquals(17, phone.behindCount)
     }
 }
