@@ -523,7 +523,7 @@ internal fun TopLevelNavState.navigationTransitionModifier(entry: NavEntry<NavKe
 
         val sheetAlpha = visibility.animateFloat(
             transitionSpec = {
-                if (targetState == EnterExitState.Visible) {
+                if (this.targetState == EnterExitState.Visible) {
                     tween(
                         durationMillis = TAB_ENTER_FADE_MILLIS,
                         delayMillis = TAB_ENTER_FADE_DELAY_MILLIS,
